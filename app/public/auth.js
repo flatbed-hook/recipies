@@ -19,12 +19,14 @@ const render = (loggedIn, showControls = loggedIn) => {
 
 const logIn = async (event) => {
   event.preventDefault();
+  const field = event.target.password;
+  notice.textContent = '';
   // The JSON content type is deliberate: it makes this a preflighted request rather than a CORS
   // simple request, so another origin cannot fire password guesses at it without a preflight.
   const response = await fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: event.target.password.value }),
+    body: JSON.stringify({ password: field.value }),
   }).catch(() => null);
   const body = response ? await response.json().catch(() => ({})) : {};
   if (response?.ok && body.token) {
@@ -32,7 +34,9 @@ const logIn = async (event) => {
     return render(true);
   }
   // Only the server can say the password is wrong. An error page is not an answer about it.
-  alert(body.error || (response ? 'Login is not working right now. Try again in a minute.' : 'Could not reach the site. Check your connection and try again.'));
+  notice.textContent = body.error || (response ? 'Login is not working right now. Try again in a minute.' : 'Could not reach the site. Check your connection and try again.');
+  field.focus();
+  field.select();
 };
 
 // The server refused the token in the middle of something (the password was changed). The form

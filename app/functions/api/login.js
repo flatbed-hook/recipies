@@ -34,10 +34,11 @@ const tokenFor = async (password) => {
 const notConfigured = () => Response.json({ error: 'Login is not set up here: this deployment has no EDIT_PASSWORD.' }, { status: 503 });
 
 export const onRequestPost = async ({ request, env }) => {
-  const { password } = await request.json().catch(() => ({}));
-  if (!env.EDIT_PASSWORD) return notConfigured();
-  if (!(await matches(password, env.EDIT_PASSWORD)))
-    return Response.json({ error: 'Wrong password' }, { status: 401 });
+  const { password } = (await request.json().catch(() => null)) ?? {};
+  if (!env.EDIT_PASSWORD?.trim()) return notConfigured(); // Blank would match an empty box, trimmed.
+  // Both sides trimmed: phones and pastes add spaces, and a password that really has them still matches.
+  if (!(await matches(String(password ?? '').trim(), env.EDIT_PASSWORD.trim())))
+    return Response.json({ error: 'Wrong password. Check for capital letters and try again.' }, { status: 401 });
   return Response.json({ token: await tokenFor(env.EDIT_PASSWORD) });
 };
 
