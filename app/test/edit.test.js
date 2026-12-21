@@ -168,7 +168,9 @@ it('rejects the second of two writers who opened the same version, and keeps the
   const second = await update('two-phones', { ...opened, notes: 'the second writer clobbered it' });
 
   expect(second.status).toBe(409);
-  expect((await second.json()).error).toMatch(/someone else saved this recipe/i);
+  const { error } = await second.json();
+  expect(error).toMatch(/someone else saved this recipe/i);
+  expect(error).not.toMatch(/reload/i); // Reloading would throw away what the second writer typed.
   // The whole point: the first writer's change is still there.
   expect((await (await read('two-phones')).json()).notes).toBe('the first writer won');
 });

@@ -30,18 +30,23 @@ const tokenFor = async (password) => {
   return derived.token;
 };
 
+// Not a 401: that means "this password or token is wrong", and the browser forgets its token on one.
+const notConfigured = () => Response.json({ error: 'Login is not set up here: this deployment has no EDIT_PASSWORD.' }, { status: 503 });
+
 export const onRequestPost = async ({ request, env }) => {
   const { password } = await request.json().catch(() => ({}));
-  if (!env.EDIT_PASSWORD || !(await matches(password, env.EDIT_PASSWORD)))
+  if (!env.EDIT_PASSWORD) return notConfigured();
+  if (!(await matches(password, env.EDIT_PASSWORD)))
     return Response.json({ error: 'Wrong password' }, { status: 401 });
   return Response.json({ token: await tokenFor(env.EDIT_PASSWORD) });
 };
 
 // The security boundary. Returns null when the request carries a valid token, otherwise the
-// 401 to return instead. Write endpoints call this first; hiding buttons is only convenience.
+// 401 (or 503, above) to return instead. Write endpoints call this first; hiding buttons is only convenience.
 export const requireAuth = async ({ request, env }) => {
   const token = (request.headers.get('Authorization') || '').match(/^Bearer (\S+)$/)?.[1];
-  if (!env.EDIT_PASSWORD || !token || !(await matches(token, await tokenFor(env.EDIT_PASSWORD))))
+  if (!env.EDIT_PASSWORD) return notConfigured();
+  if (!token || !(await matches(token, await tokenFor(env.EDIT_PASSWORD))))
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   return null;
 };

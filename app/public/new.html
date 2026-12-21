@@ -57,7 +57,6 @@ const problem = document.getElementById('form-error');
 // from the title, so renaming a recipe leaves its shared links working.
 const editing = new URLSearchParams(location.search).get('edit');
 const url = '/api/recipes' + (editing ? '/' + encodeURIComponent(editing) : '');
-const headers = () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('recipes:token') });
 // The version this form was filled from. The server rejects a save that no longer matches it,
 // so someone else's edit is never silently overwritten.
 let loadedAt = '';
@@ -123,6 +122,21 @@ const leave = (to) => {
   location.assign(to);
 };
 
+// Every request that needs the login. Gives back { body } on success, { error, status } otherwise;
+// a refused login is reported beside the login box instead, by auth.js.
+const send = async (path, method, data, failure) => {
+  const response = await fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('recipes:token') },
+    body: data && JSON.stringify(data),
+  }).catch(() => null);
+  // An error page, or a hotel wifi login page answering 200, is not JSON and not a success.
+  const body = response && (await response.json().catch(() => null));
+  if (response?.ok && body) return { body };
+  if (response?.status === 401) return loginExpired(), { error: '' };
+  return { status: response?.status, error: body?.error || failure + (response ? ' The site had a problem. Try again in a minute.' : ' Check your connection and try again.') };
+};
+
 form.onsubmit = async (event) => {
   event.preventDefault();
   problem.textContent = '';
@@ -132,19 +146,20 @@ form.onsubmit = async (event) => {
   const save = form.querySelector('.save');
   save.disabled = form.inert = true;
 
-  const response = await fetch(url, { method: editing ? 'PUT' : 'POST', headers: headers(), body: JSON.stringify(read()) }).catch(() => null);
+  const { body, error, status } = await send(url, editing ? 'PUT' : 'POST', read(), 'Could not save the recipe.');
 
   // Straight to the saved recipe: the whole point of leaving GitHub Pages is seeing it at once.
-  if (response && response.ok) {
-    const slug = encodeURIComponent((await response.json()).slug);
+  if (body) {
+    const slug = encodeURIComponent(body.slug);
     // After a create, Back has to reach the edit form. A blank "new" form could only make a duplicate.
     history.replaceState(null, '', '/new?edit=' + slug);
     return leave('/recipes/' + slug);
   }
 
   save.disabled = form.inert = false;
-  const body = response ? await response.json().catch(() => ({})) : {};
-  problem.textContent = body.error || 'Could not save the recipe. Check your connection and try again.';
+  problem.textContent = error;
+  // In a new tab, so the writer can copy across from this one.
+  if (editing && status === 409) problem.append(' ', el('a', { href: location.href, target: '_blank', textContent: 'Open the latest version in a new tab' }));
 };
 
 // Paste a URL, get the recipe in the form above to check and correct. Extraction never saves:
@@ -158,24 +173,19 @@ extractForm.onsubmit = async (event) => {
   const fetchButton = extractForm.querySelector('.fetch');
   fetchButton.disabled = true;
 
-  const response = await fetch('/api/extract', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('recipes:token') },
-    body: JSON.stringify({ url: extractForm.elements.url.value }),
-  }).catch(() => null);
+  const { body, error } = await send('/api/extract', 'POST', { url: extractForm.elements.url.value }, 'Could not fetch that recipe.');
 
   fetchButton.disabled = false;
-  const body = response ? await response.json().catch(() => ({})) : {};
-  if (response && response.ok) return (fill(body), form.elements.title.focus());
-  extractProblem.textContent = body.error || 'Could not reach that page. Check your connection and try again.';
+  if (body) return (fill(body), form.elements.title.focus());
+  extractProblem.textContent = error;
 };
 
 // confirm() is the confirmation. A native modal is unmissable on a phone and needs no markup.
 document.getElementById('delete').onclick = async () => {
   if (!confirm('Delete this recipe? This cannot be undone.')) return;
-  const response = await fetch(url, { method: 'DELETE', headers: headers() }).catch(() => null);
-  if (response && response.ok) return leave('/');
-  problem.textContent = 'Could not delete the recipe. Check your connection and try again.';
+  const { body, error } = await send(url, 'DELETE', undefined, 'Could not delete the recipe.');
+  if (body) return leave('/');
+  problem.textContent = error;
 };
 
 if (!editing) fill();
