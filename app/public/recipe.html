@@ -30,7 +30,9 @@ document.getElementById('edit-link').href = '/new?edit=' + slug;
 
 const notFound = (message) => {
   document.title = 'Not found | Recipes';
-  main.append(el('h1', 'Recipe not found'), el('p', message));
+  const back = el('a', 'See all recipes');
+  back.href = '/';
+  main.append(el('h1', 'Recipe not found'), el('p', message), back);
 };
 
 fetch('/api/recipes/' + slug).then(async (response) => {

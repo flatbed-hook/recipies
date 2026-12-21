@@ -9,11 +9,11 @@
 <body>
 <header class="site-header"><a href="/">Recipes</a> <a href="/new" data-requires-auth>+ Add recipe</a> <button type="button" id="backup" class="linkish" data-requires-auth>Download backup</button></header>
 <main>
-<h1>Recipes</h1>
+<h1>All recipes</h1>
 <div class="filters">
 <input type="search" id="search" placeholder="Search titles, ingredients, tags" aria-label="Search recipes">
+<button type="button" id="clear" hidden>Clear</button>
 <span id="tags"></span>
-<button type="button" id="clear">Clear</button>
 </div>
 <ul class="recipe-list" id="recipe-list"></ul>
 <p class="empty" id="empty" role="status" hidden>Nothing matches that. Try a different word, or clear the search.</p>
@@ -24,6 +24,7 @@ import { filterRecipes } from './search.js';
 const search = document.getElementById('search');
 const tagBar = document.getElementById('tags');
 const list = document.getElementById('recipe-list');
+const clear = document.getElementById('clear');
 const empty = document.getElementById('empty');
 let recipes = [];
 // The address holds the search and the tag, so reload, Back and a shared link all keep them.
@@ -40,8 +41,12 @@ const render = () => {
     a.textContent = recipe.title;
     const li = document.createElement('li');
     li.append(a);
+    if (recipe.tags?.length) li.append(Object.assign(document.createElement('span'), { className: 'cat', textContent: recipe.tags[0] }));
+    // Decorative beside the title, so the alt is empty.
+    if (recipe.image) li.append(Object.assign(document.createElement('img'), { loading: 'lazy', alt: '', onerror: (event) => event.target.remove(), src: recipe.image }));
     return li;
   }));
+  clear.hidden = !search.value && !activeTag;
   empty.hidden = !loaded || shown.length > 0;
   for (const button of tagBar.children) {
     const on = button.dataset.tag === activeTag;
@@ -56,7 +61,7 @@ const render = () => {
 
 // 16 recipes filter in well under a frame, so this runs straight off the keystroke. No debounce.
 search.oninput = render;
-document.getElementById('clear').onclick = () => {
+clear.onclick = () => {
   search.value = '';
   activeTag = '';
   render();
