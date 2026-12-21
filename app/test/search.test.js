@@ -40,6 +40,20 @@ it('matches tags', () => {
   expect(titles('salads').sort()).toEqual(['Fresh Green Salad', 'Tabbouleh']);
 });
 
+it('matches several words in any order, across title, ingredients and tags', () => {
+  expect(titles('soup chicken')).toEqual(['Chicken Soup + Stock']);
+  expect(titles('  chicken   soup ')).toEqual(['Chicken Soup + Stock']);
+  expect(titles('salads bulgur tabbouleh')).toEqual(['Tabbouleh']); // A tag, an ingredient, a title.
+  expect(titles('bulgur zzzznope')).toEqual([]); // Every word, not any word.
+});
+
+it('treats hyphens as spaces', () => {
+  const pitas = 'Lemon-Garlic Chicken Pitas with Feta Tzatziki & Roasted Bell Peppers';
+  expect(titles('lemon garlic')).toContain(pitas);
+  expect(titles('Lemon-Garlic')).toEqual(titles('garlic lemon'));
+  expect(filterRecipes([{ title: 'Make ahead salad' }], 'make-ahead')).toHaveLength(1);
+});
+
 it('strips diacritics both ways', () => {
   // "sauté" really appears in the migrated steps; the ingredient/tag/title text has no accent
   // to lean on, so this proves the folding rather than a lucky plain-text hit.

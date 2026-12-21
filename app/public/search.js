@@ -6,11 +6,12 @@
 // Lowercase and strip accents, so "jalapeno" matches "jalapeño" and "saute" matches "sauté".
 const fold = (text) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
+// Every word must appear, in any order. Splitting on dashes and commas too means "lemon garlic"
+// and "lemon-garlic" find the same recipes.
 export const filterRecipes = (recipes, query = '', activeTag = '') => {
-  const q = fold(query.trim());
-  return recipes.filter(
-    (recipe) =>
-      (!activeTag || (recipe.tags || []).includes(activeTag)) &&
-      (!q || fold([recipe.title, ...(recipe.ingredients || []), ...(recipe.tags || [])].join('\n')).includes(q)),
-  );
+  const words = fold(query).split(/[\s,\p{Pd}]+/u).filter(Boolean);
+  return recipes.filter((recipe) => {
+    const text = fold([recipe.title, ...(recipe.ingredients || []), ...(recipe.tags || [])].join('\n'));
+    return (!activeTag || (recipe.tags || []).includes(activeTag)) && words.every((word) => text.includes(word));
+  });
 };
