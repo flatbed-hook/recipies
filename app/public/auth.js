@@ -12,7 +12,9 @@ const render = (loggedIn, showControls = loggedIn) => {
   notice.textContent = '';
   nav.innerHTML = loggedIn
     ? '<button type="button">Log out</button>'
-    : '<form><input type="password" name="password" placeholder="Password" required><button>Log in</button></form>';
+    : // Password managers save and refill a login only with a username beside it, so there is a fixed, unseen one.
+      '<form><input name="username" autocomplete="username" value="recipes" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%)">' +
+      '<input type="password" name="password" autocomplete="current-password" placeholder="Password" required><button>Log in</button></form>';
   if (loggedIn) nav.firstChild.onclick = () => (localStorage.removeItem(KEY), render(false));
   else nav.firstChild.onsubmit = logIn;
 };
