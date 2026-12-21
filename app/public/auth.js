@@ -42,3 +42,14 @@ if (authToken())
     localStorage.removeItem(KEY);
     render(false);
   });
+
+// Back can restore a page from memory exactly as it was left. If something was saved in this tab
+// since, that page is out of date: reload it, unless it is a form still holding unsaved text.
+// Otherwise only the login may have changed since the writer left it.
+const openedAt = Date.now();
+addEventListener('pageshow', (event) => {
+  if (!event.persisted) return;
+  const unsaved = typeof hasUnsaved === 'function' && hasUnsaved();
+  if (!unsaved && Number(sessionStorage.getItem('recipes:saved')) > openedAt) return location.reload();
+  if (Boolean(authToken()) !== document.body.classList.contains('logged-in')) render(Boolean(authToken()));
+});

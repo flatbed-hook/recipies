@@ -107,20 +107,42 @@ const read = () => {
   };
 };
 
+// What the form held when it last matched the server. Comparing against it, rather than listening
+// for typing, also catches a moved or removed row and a fetched recipe.
+const snapshot = () => JSON.stringify(read());
+let clean;
+const hasUnsaved = () => snapshot() !== clean;
+// Safari on iPhone never shows this warning; there, Back restores the page with its text.
+window.onbeforeunload = () => (hasUnsaved() ? true : undefined);
+
+// The change is stored, so leave without the warning, and mark every page opened in this tab
+// before now as out of date (auth.js reloads them when Back brings them back).
+const leave = (to) => {
+  clean = snapshot();
+  sessionStorage.setItem('recipes:saved', Date.now());
+  location.assign(to);
+};
+
 form.onsubmit = async (event) => {
   event.preventDefault();
   problem.textContent = '';
   // One save at a time. A second click on a slow connection 409s against the first, which would
-  // flash "a recipe already exists" for a recipe that in fact saved perfectly well.
+  // flash "a recipe already exists" for a recipe that in fact saved perfectly well. Inert, because
+  // anything typed while the save is on its way would not be in it.
   const save = form.querySelector('.save');
-  save.disabled = true;
+  save.disabled = form.inert = true;
 
   const response = await fetch(url, { method: editing ? 'PUT' : 'POST', headers: headers(), body: JSON.stringify(read()) }).catch(() => null);
 
   // Straight to the saved recipe: the whole point of leaving GitHub Pages is seeing it at once.
-  if (response && response.ok) return location.assign('/recipes/' + encodeURIComponent((await response.json()).slug));
+  if (response && response.ok) {
+    const slug = encodeURIComponent((await response.json()).slug);
+    // After a create, Back has to reach the edit form. A blank "new" form could only make a duplicate.
+    history.replaceState(null, '', '/new?edit=' + slug);
+    return leave('/recipes/' + slug);
+  }
 
-  save.disabled = false;
+  save.disabled = form.inert = false;
   const body = response ? await response.json().catch(() => ({})) : {};
   problem.textContent = body.error || 'Could not save the recipe. Check your connection and try again.';
 };
@@ -152,18 +174,20 @@ extractForm.onsubmit = async (event) => {
 document.getElementById('delete').onclick = async () => {
   if (!confirm('Delete this recipe? This cannot be undone.')) return;
   const response = await fetch(url, { method: 'DELETE', headers: headers() }).catch(() => null);
-  if (response && response.ok) return location.assign('/');
+  if (response && response.ok) return leave('/');
   problem.textContent = 'Could not delete the recipe. Check your connection and try again.';
 };
 
 if (!editing) fill();
-else {
+clean = snapshot();
+if (editing) {
   document.title = 'Edit recipe | Recipes';
   document.getElementById('form-title').textContent = 'Edit recipe';
   fetch(url)
     .then((response) => (response.ok ? response.json() : Promise.reject()))
     .then((recipe) => {
       fill(recipe);
+      clean = snapshot();
       document.getElementById('delete').hidden = false;
     })
     .catch(() => {
