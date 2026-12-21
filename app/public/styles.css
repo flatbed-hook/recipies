@@ -45,6 +45,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   border-bottom: var(--dp-border-hairline) solid var(--dp-color-surface-muted);
   border-radius: 0 0 46px 18px / 0 0 22px 12px;
   font-size: var(--dp-typography-control);
+  display: flow-root; /* Contain the floated login box. When it wraps on a phone, <main> covers whatever sticks out. */
 }
 .site-header a { color: var(--dp-color-ink); text-decoration: none; font-weight: 600; }
 .site-header a:hover { color: var(--dp-color-primary); text-decoration: underline; }
