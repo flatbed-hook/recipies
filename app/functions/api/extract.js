@@ -9,8 +9,8 @@ const BROWSER = {
 };
 
 // The one failure message. Every unextractable page gets this and nothing more specific, because
-// the writer's next move is the same in every case: paste it in by hand. No LLM, no scraping
-// fallback — a page without machine-readable markup is an accepted limitation, not a bug.
+// the writer's next move is the same in every case: paste it in by hand. No LLM, no guessing from
+// prose — a page without machine-readable markup is an accepted limitation, not a bug.
 const BY_HAND = 'No recipe markup was found on that page. Paste the recipe in by hand below instead.';
 
 const ENTITIES = { __proto__: null, amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -97,6 +97,63 @@ const recipeNode = (html) =>
     })
     .find(isRecipe);
 
+// --- microdata ----------------------------------------------------------------------------------
+
+const PROPS = ['name', 'description', 'image', 'recipeYield', 'prepTime', 'cookTime', 'totalTime', 'recipeCategory', 'recipeCuisine', 'recipeIngredient', 'ingredients', 'recipeInstructions'];
+const LISTS = ['recipeIngredient', 'ingredients', 'recipeInstructions'];
+const RECIPE = '[itemtype$="schema.org/Recipe"]';
+
+// Only for pages with no JSON-LD Recipe: Smitten Kitchen and other blogs on Jetpack's recipe card.
+// Returns the shape a JSON-LD node has, so everything downstream is shared.
+// ponytail: nested scopes are not modelled, the first value of a single-value property wins. The
+// writer reviews the result; model scopes if a real site comes out wrong.
+const microdataNode = async (html) => {
+  // HTMLRewriter does not close a <p> at a <div>, so WordPress's "<p><div>...</p>" would end the div
+  // early. A plain <p> matters here only as a line break, so make it one.
+  const tidy = html.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<p\b(?![^>]*\bitemprop)[^>]*>/gi, '<br>');
+  const recipes = []; // One per Recipe scope, so a "related recipes" teaser cannot blend into the real one.
+  let current = null; // The value that text is being collected into.
+  await new HTMLRewriter()
+    .on(RECIPE, { element: () => void recipes.push({}) })
+    // Jetpack marks its directions with a class and no itemprop.
+    .on(`${RECIPE} [itemprop], ${RECIPE} .jetpack-recipe-directions`, {
+      element(el) {
+        const node = recipes.at(-1);
+        const prop = el.getAttribute('itemprop') ?? 'recipeInstructions';
+        if (!PROPS.includes(prop) || (node[prop] && !LISTS.includes(prop))) return;
+        const value = el.getAttribute('content') ?? el.getAttribute('datetime') ?? (prop === 'image' ? el.getAttribute('src') ?? '' : null);
+        const slot = { text: text(value), breaks: prop === 'recipeInstructions' };
+        if (value === null) {
+          try {
+            el.onEndTag(() => void (current === slot && (current = null)));
+          } catch {
+            return; // A void element such as <meta> with no content has no text either.
+          }
+          current = slot;
+        }
+        (node[prop] ??= []).push(slot);
+      },
+    })
+    .on(`${RECIPE} *`, {
+      element(el) {
+        if (current?.breaks && /^(p|li|div|br)$/.test(el.tagName)) current.text += '\n';
+      },
+      // A line break in the source is only a space; the tags above are what separate steps.
+      text(chunk) {
+        if (current) current.text += chunk.text.replace(/\s+/g, ' ');
+      },
+    })
+    .transform(new Response(tidy))
+    .text()
+    .catch(() => ''); // Markup the parser refuses is an unextractable page, not a server error.
+  const found = recipes.find((recipe) => LISTS.some((prop) => recipe[prop]));
+  if (!found) return null;
+  const node = Object.fromEntries(Object.entries(found).map(([prop, slots]) => [prop, slots.map((slot) => slot.text)]));
+  // Jetpack puts its label inside the value: "Servings: 32 cookies".
+  node.recipeYield = text(node.recipeYield?.[0]).replace(/^(servings|serves|yields?|makes)\s*:\s*/i, '');
+  return node;
+};
+
 // Tags come free: the site's own category and cuisine match how the 16 migrated recipes are tagged.
 // Either can be an array or one comma-separated string; text() turns anything else into nothing.
 const tags = (...values) => values.flatMap((value) => (Array.isArray(value) ? value : text(value).split(','))).map(text).filter(Boolean);
@@ -106,16 +163,16 @@ const siteName = (html, url) =>
 
 // Page in, the input shape recipeFrom accepts out. No slug, no validation, no saving — recipes.js
 // owns all three, and nothing here is stored until the writer presses Save in the form.
-const extract = (html, url) => {
-  const node = recipeNode(html);
+const extract = async (html, url) => {
+  const node = recipeNode(html) ?? (await microdataNode(html));
   if (!node) return null;
   return {
-    title: text(node.name),
-    description: text(node.description),
+    title: text(first(node.name)),
+    description: text(first(node.description)),
     tags: tags(node.recipeCategory, node.recipeCuisine),
     servings: text(first(node.recipeYield)),
-    prepTime: duration(node.prepTime),
-    cookTime: duration(node.cookTime),
+    prepTime: duration(first(node.prepTime)),
+    cookTime: duration(first(node.cookTime)),
     image: image(node.image, url),
     ingredients: lines(node.recipeIngredient ?? node.ingredients),
     steps: lines(node.recipeInstructions),
@@ -190,7 +247,7 @@ export const onRequestPost = async (context) => {
   // rather than read into memory and run through the script regex.
   if (!/html/i.test(response.headers.get('content-type') ?? '')) return Response.json({ error: BY_HAND }, { status: 422 });
 
-  const recipe = extract(await response.text(), response.url || url);
+  const recipe = await extract(await response.text(), response.url || url);
   if (!recipe?.ingredients.length && !recipe?.steps.length) return Response.json({ error: BY_HAND }, { status: 422 });
 
   return Response.json(recipeFrom(recipe));

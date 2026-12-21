@@ -422,3 +422,56 @@ it('refuses to be used as a proxy for non-public hosts, before and after a redir
   expect(redirected.status).toBe(502);
   expect((await redirected.json()).error).toBe((await direct.json()).error);
 });
+
+// ── Ticket 31: microdata, only when the page has no JSON-LD Recipe ───────────
+
+// Trimmed from smittenkitchen.com/2009/03/crispy-chewy-chocolate-chip-cookies, stray </p> included:
+// Jetpack's recipe card gives the directions a class but no itemprop.
+const jetpack = `<html><head><meta property="og:site_name" content="smitten kitchen"></head><body>
+<a href="https://smittenkitchen.com/" rel="home" itemprop="url"><span itemprop="name">smitten kitchen</span></a>
+<div class="hrecipe h-recipe jetpack-recipe" itemscope itemtype="https://schema.org/Recipe"><h3 class="p-name jetpack-recipe-title fn" itemprop="name">Crispy Chewy Chocolate Chip Cookies</h3><ul class="jetpack-recipe-meta"><li class="jetpack-recipe-servings p-yield yield" itemprop="recipeYield"><strong>Servings: </strong>32 cookies</li><li class="jetpack-recipe-time">
+  <time datetime="P0DT0H30M0S" itemprop="totalTime"><strong>Time:</strong> <span class="time">30 minutes</span></time>
+</li><li class="jetpack-recipe-print"><a href="#">Print</a></li></ul><div class="jetpack-recipe-content"></p>
+<p><div class="jetpack-recipe-ingredients"><ul><li class="jetpack-recipe-ingredient" itemprop="recipeIngredient">3/4 cup (6 ounces) unsalted butter, melted</li><li class="jetpack-recipe-ingredient" itemprop="recipeIngredient">1 cup packed
+  <a href="/sugar">brown sugar</a></li></ul></div></p>
+<p><div class="jetpack-recipe-directions e-instructions"><strong>Heat oven:</strong> To 375°F.</p>
+<p><strong>Make the dough:</strong> Whisk butter &#8212; and
+sugar.</p><script>var ad = 1;</script>
+<div>Bake for 9 minutes.</div></div></div></div><p>Do more: comments</p></body></html>`;
+
+it('reads a Jetpack microdata recipe card when the page has no JSON-LD', async () => {
+  expect(await extracted(null, jetpack)).toMatchObject({
+    title: 'Crispy Chewy Chocolate Chip Cookies',
+    servings: '32 cookies',
+    ingredients: ['3/4 cup (6 ounces) unsalted butter, melted', '1 cup packed brown sugar'],
+    steps: ['Heat oven: To 375°F.', 'Make the dough: Whisk butter — and sugar.', 'Bake for 9 minutes.'],
+    source: { url: SOURCE, name: 'smitten kitchen' },
+  });
+});
+
+it('reads plain schema.org microdata: attributes, nested steps, legacy ingredients, unclosed items', async () => {
+  const recipe = await extracted(
+    null,
+    `<div itemscope itemtype="http://schema.org/Recipe"><a itemprop="name" href="/teaser">Related recipe</a></div>
+     <div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Tabbouleh</h1>
+     <span itemprop="author" itemscope><span itemprop="name">Someone Else</span></span>
+     <img itemprop="image" src="/photo.jpg?w=1&amp;h=2"><meta itemprop="prepTime" content="PT20M"><meta itemprop="recipeYield">
+     <ul><li itemprop="ingredients">1 cup bulgur<li itemprop="ingredients">3 tbsp lemon juice</ul>
+     <ol itemprop="recipeInstructions"><li itemscope itemtype="http://schema.org/HowToStep"><span itemprop="text">Soak the bulgur.</span></li><li>Mix everything.</li></ol></div>`,
+  );
+
+  expect(recipe).toMatchObject({
+    title: 'Tabbouleh',
+    prepTime: '20 min',
+    servings: '',
+    image: 'https://www.example-kitchen.com/photo.jpg?w=1&h=2',
+    ingredients: ['1 cup bulgur', '3 tbsp lemon juice'],
+    steps: ['Soak the bulgur.', 'Mix everything.'],
+  });
+});
+
+it('never uses microdata when the page has a JSON-LD Recipe', async () => {
+  const recipe = await extracted(null, page(recipeLd()) + jetpack);
+
+  expect(recipe).toMatchObject({ title: 'Tabbouleh', ingredients: ['1 cup bulgur', '3 tbsp lemon juice'], servings: '' });
+});
