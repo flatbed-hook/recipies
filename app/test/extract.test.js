@@ -581,3 +581,29 @@ it('prefers the yield that says what it counts, and keeps a bare number when tha
   expect(await servingsOf(['4', '4-6'])).toBe('4');
   expect(await servingsOf(undefined)).toBe('');
 });
+
+// ── Ticket 35: a site that refuses us is not a bad link ──────────────────────
+
+it('says the site refused, rather than blaming the link, and stores nothing', async () => {
+  const before = await listSlugs();
+
+  for (const status of [401, 403, 429, 503]) {
+    const refused = await failure('<html><head><title>Just a moment...</title></head></html>', { status });
+    expect(refused.status).toBe(502);
+    expect(refused.error).toMatch(/would not let us.*by hand/i);
+    expect(refused.error).not.toMatch(/check the link/i);
+  }
+  for (const status of [404, 410, 500]) expect((await failure('Not found', { status })).error).toMatch(/check the link/i);
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network'); }));
+  expect((await (await post({ url: SOURCE })).json()).error).toMatch(/check the link/i);
+
+  expect(await listSlugs()).toEqual(before);
+});
+
+it('says the same when the site behind a pin refuses, but reveals nothing about a private host', async () => {
+  serveMap({ [PIN_URL]: { body: pinPage(SOURCE) }, [SOURCE]: { body: 'Forbidden', status: 403 } });
+  expect((await (await post({ url: PIN_URL })).json()).error).toMatch(/would not let us/i);
+
+  landsOn('http://192.168.1.1/admin', 'Forbidden', { status: 403 });
+  expect((await (await post({ url: 'https://bit.ly/short' })).json()).error).toMatch(/check the link/i);
+});

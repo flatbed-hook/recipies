@@ -205,6 +205,10 @@ Three things are normalised on the way in, because every site does them differen
   with the runtime's own `HTMLRewriter`. A post with no markup at all still fails.
 - **No LLM, no API key, no per-recipe cost.** A page without machine-readable markup fails with a clear
   message and the user pastes the recipe in manually. This is a deliberate accepted limitation.
+- **A site that refuses the fetch is named as such** (401, 403, 429 or 503). The writer is told the site
+  would not let us in and to paste the recipe by hand, not to check a link that is correct. This
+  replaces the earlier rule that every failure looks the same (ticket 35). There are no retries and no
+  attempt to get round the refusal.
 - **Extraction runs server-side** in a Pages Function, because a browser cannot fetch arbitrary
   third-party origins under CORS. Requests send a normal browser User-Agent, since some sites reject
   default agents.

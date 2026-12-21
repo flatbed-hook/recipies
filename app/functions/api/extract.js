@@ -8,10 +8,13 @@ const BROWSER = {
   'Accept-Language': 'en-US,en;q=0.9',
 };
 
-// The one failure message. Every unextractable page gets this and nothing more specific, because
-// the writer's next move is the same in every case: paste it in by hand. No LLM, no guessing from
-// prose — a page without machine-readable markup is an accepted limitation, not a bug.
+// Three failure messages, all ending in the same next move: paste it in by hand. No LLM, no guessing
+// from prose — a page without machine-readable markup is an accepted limitation, not a bug.
 const BY_HAND = 'No recipe markup was found on that page. Paste the recipe in by hand below instead.';
+const NOT_FETCHED = 'That page could not be fetched. Check the link, or paste the recipe in by hand below.';
+// Told apart from a bad link so the writer does not retype a correct one. We do not try to get round it.
+const REFUSED = 'That site would not let us fetch the page. Paste the recipe in by hand below.';
+const REFUSALS = [401, 403, 429, 503];
 
 const ENTITIES = { __proto__: null, amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
@@ -255,7 +258,7 @@ const fetchPage = async (link) => {
   const response = await fetch(url, { headers: BROWSER }).catch(() => null);
   // response.url is where the redirect chain actually landed — re-check it, since the host that
   // was public at the start of the chain is not necessarily the host at the end of it.
-  return response?.ok && isPublic(response.url || url) ? response : null;
+  return response && isPublic(response.url || url) ? response : null;
 };
 
 export const onRequestPost = async (context) => {
@@ -269,13 +272,12 @@ export const onRequestPost = async (context) => {
   // redirect:'follow' is the default, so a shortened link already lands on the real page and
   // response.url is where it landed. Only pins need resolving by hand.
   let response = await fetchPage(url);
-  if (response && PIN.test(new URL(response.url || url).hostname)) {
+  if (response?.ok && PIN.test(new URL(response.url || url).hostname)) {
     const target = pinTarget(await response.text());
-    // A dead pin, or one whose source cannot be found, falls through to the same message every
-    // other unextractable page gets. The writer must not be able to tell the difference.
+    // A pin whose source cannot be found gets the same message as any page that cannot be fetched.
     response = target ? await fetchPage(target) : null;
   }
-  if (!response) return Response.json({ error: 'That page could not be fetched. Check the link, or paste the recipe in by hand below.' }, { status: 502 });
+  if (!response?.ok) return Response.json({ error: REFUSALS.includes(response?.status) ? REFUSED : NOT_FETCHED }, { status: 502 });
   // Untrusted endpoint: only parse what claims to be HTML, so a PDF or a video is refused cheaply
   // rather than read into memory and run through the script regex.
   if (!/html/i.test(response.headers.get('content-type') ?? '')) return Response.json({ error: BY_HAND }, { status: 422 });
