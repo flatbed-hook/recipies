@@ -568,3 +568,16 @@ it('shows the total time when it is the only one, or when it is much longer than
   expect(await timesOf({ prepTime: 'PT10M', cookTime: 'about an hour', totalTime: 'PT5H' })).toEqual(['10 min', 'about an hour']);
   expect(await timesOf({ prepTime: 'PT0S', cookTime: 'PT0S', totalTime: 'PT0S' })).toEqual(['', '']);
 });
+
+// ── Ticket 34: yields given twice ────────────────────────────────────────────
+
+it('prefers the yield that says what it counts, and keeps a bare number when that is all there is', async () => {
+  const servingsOf = async (recipeYield) => (await extracted(recipeLd({ recipeYield }))).servings;
+
+  expect(await servingsOf(['4', '4 loaves'])).toBe('4 loaves'); // jamiegeller.com, and WP Recipe Maker generally
+  expect(await servingsOf(['6'])).toBe('6');
+  expect(await servingsOf(6)).toBe('6');
+  expect(await servingsOf('4 servings')).toBe('4 servings');
+  expect(await servingsOf(['4', '4-6'])).toBe('4');
+  expect(await servingsOf(undefined)).toBe('');
+});

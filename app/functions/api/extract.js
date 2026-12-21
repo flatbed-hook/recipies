@@ -180,6 +180,9 @@ const microdataNode = async (html) => {
 // Either can be an array or one comma-separated string; text() turns anything else into nothing.
 const tags = (...values) => values.flatMap((value) => (Array.isArray(value) ? value : text(value).split(','))).map(text).filter(Boolean);
 
+// Recipe plugins publish the number alone and then with its unit: ["4", "4 loaves"]. Take the one with words.
+const servings = (value) => [].concat(value ?? []).map(text).find((entry) => /\p{L}/u.test(entry)) ?? text(first(value));
+
 const siteName = (html, url) =>
   text(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']*)["']/i.exec(html)?.[1]) || new URL(url).hostname.replace(/^www\./, '');
 
@@ -192,7 +195,7 @@ const extract = async (html, url) => {
     title: text(first(node.name)),
     description: text(first(node.description)),
     tags: tags(node.recipeCategory, node.recipeCuisine),
-    servings: text(first(node.recipeYield)),
+    servings: servings(node.recipeYield),
     ...times(node),
     image: image(node.image, url),
     ingredients: lines(node.recipeIngredient ?? node.ingredients),
