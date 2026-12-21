@@ -26,7 +26,10 @@ const tagBar = document.getElementById('tags');
 const list = document.getElementById('recipe-list');
 const empty = document.getElementById('empty');
 let recipes = [];
-let activeTag = '';
+// The address holds the search and the tag, so reload, Back and a shared link all keep them.
+const params = new URLSearchParams(location.search);
+let activeTag = params.get('tag') || '';
+search.value = params.get('q') || '';
 let loaded = false; // Before the fetch settles there is nothing to say; after it, always say something.
 
 const render = () => {
@@ -45,6 +48,10 @@ const render = () => {
     button.classList.toggle('active', on);
     button.setAttribute('aria-pressed', on); // The colour alone does not reach a screen reader.
   }
+  // Replaced, not pushed, so Back leaves the list instead of undoing keystrokes. Last on purpose:
+  // Safari throws after about 100 of these in a few seconds, and the list is already right by then.
+  const state = new URLSearchParams(Object.entries({ q: search.value.trim(), tag: activeTag }).filter(([, value]) => value));
+  history.replaceState(null, '', location.pathname + (state.size ? '?' + state : ''));
 };
 
 // 16 recipes filter in well under a frame, so this runs straight off the keystroke. No debounce.
@@ -58,7 +65,7 @@ document.getElementById('clear').onclick = () => {
 fetch('/api/recipes').then((r) => r.json()).then((data) => {
   recipes = data;
   loaded = true;
-  tagBar.append(...[...new Set(recipes.flatMap((recipe) => recipe.tags || []))].sort().map((tag) => {
+  tagBar.append(...[...new Set(recipes.flatMap((recipe) => recipe.tags || []))].sort((a, b) => a.localeCompare(b)).map((tag) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = tag;

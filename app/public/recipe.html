@@ -48,8 +48,15 @@ fetch('/api/recipes/' + slug).then(async (response) => {
     main.append(img);
   }
 
+  const tags = el('span', '', 'tag-links');
+  tags.append(...(recipe.tags || []).map((tag) => {
+    const a = el('a', tag);
+    a.href = '/?' + new URLSearchParams({ tag });
+    return a;
+  }));
+
   const meta = [
-    ['Tags', (recipe.tags || []).join(', ')],
+    ['Tags', tags.hasChildNodes() && tags],
     ['Servings', recipe.servings],
     ['Prep time', recipe.prepTime],
     ['Cook time', recipe.cookTime],
@@ -58,7 +65,7 @@ fetch('/api/recipes/' + slug).then(async (response) => {
     const ul = el('ul', '', 'meta');
     ul.append(...meta.map(([label, value]) => {
       const li = el('li');
-      li.append(el('strong', label + ':'), ' ' + value);
+      li.append(el('strong', label + ':'), ' ', value);
       return li;
     }));
     main.append(ul);

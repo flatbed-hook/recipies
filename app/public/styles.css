@@ -91,6 +91,9 @@ p { max-width: 64ch; }
   font-size: var(--dp-typography-reading-small);
 }
 .meta strong { display: block; font-size: var(--dp-typography-metadata); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dp-color-ink-muted); }
+/* Finger-sized links; the negative margin keeps one row of them as tall as plain text. */
+.tag-links { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-block: -0.55rem; }
+.tag-links a { padding-block: 0.55rem; }
 
 .recipe-image {
   /* Limits only, no width: the photo keeps its shape and a small one keeps its size. */
