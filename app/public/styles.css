@@ -93,12 +93,12 @@ p { max-width: 64ch; }
 .meta strong { display: block; font-size: var(--dp-typography-metadata); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dp-color-ink-muted); }
 
 .recipe-image {
+  /* Limits only, no width: the photo keeps its shape and a small one keeps its size. */
   display: block;
-  width: 100%;
+  max-width: 100%;
+  max-height: 45vh;
   margin: 2rem 0;
   border-radius: 42px 18px 54px 24px / 28px 46px 20px 50px;
-  filter: sepia(0.22) saturate(0.78);
-  transform: rotate(-1deg);
 }
 
 /* Ingredients sit in one clay field; steps in a moss basin. Light text on both. */

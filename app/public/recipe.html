@@ -42,6 +42,7 @@ fetch('/api/recipes/' + slug).then(async (response) => {
   if (recipe.description) main.append(el('p', recipe.description, 'description'));
   if (recipe.image) {
     const img = el('img', '', 'recipe-image');
+    img.onerror = () => img.remove(); // Photos live on other sites, so some links will die.
     img.src = recipe.image;
     img.alt = recipe.title;
     main.append(img);
