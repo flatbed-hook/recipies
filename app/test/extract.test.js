@@ -684,3 +684,54 @@ it('ignores microdata outside a schema.org Recipe scope', async () => {
   const { status } = await failure('<div itemscope itemtype="https://schema.org/Article"><li itemprop="recipeIngredient">1 cup bulgur</li></div>');
   expect(status).toBe(422);
 });
+
+// ── Ticket 38 review: where the microdata parse starts and stops ─────────────
+
+it('reads a Recipe scope whose itemtype is on www.schema.org', async () => {
+  const recipe = await extracted(null, jetpack.replace('https://schema.org/Recipe', 'https://www.schema.org/Recipe'));
+  expect(recipe.title).toBe('Crispy Chewy Chocolate Chip Cookies');
+});
+
+it('is not stopped by a void element carrying a Recipe itemtype', async () => {
+  const recipe = await extracted(null, jetpack.replace('<body>', '<body><link itemscope itemtype="https://schema.org/Recipe" href="/x">'));
+  expect(recipe.title).toBe('Crispy Chewy Chocolate Chip Cookies');
+});
+
+it('is not misled by a Recipe itemtype quoted in a script or a comment ahead of the real one', async () => {
+  for (const decoy of [
+    `<script>var card = '<div itemscope itemtype="https://schema.org/Recipe"><h3 itemprop="name">Decoy</h3><li itemprop="recipeIngredient">{{ingredient}}</li></div>';</script>`,
+    `<style>/* <div itemscope itemtype="https://schema.org/Recipe"><li itemprop="recipeIngredient">{{ingredient}}</li></div> */</style>`,
+    '<!-- <div itemscope itemtype="https://schema.org/Recipe"><h3 itemprop="name">Decoy</h3><li itemprop="recipeIngredient">{{ingredient}}</li></div> -->',
+  ])
+    expect((await extracted(null, jetpack.replace('<body>', `<body>${decoy}`))).title).toBe('Crispy Chewy Chocolate Chip Cookies');
+});
+
+// The next two guard CPU time, not output: the result is the same either way, so they count what
+// reaches the parser. 10 ms of CPU is the free plan's whole budget per request.
+const parserInput = () => {
+  const fed = { calls: 0, bytes: 0 };
+  const transform = HTMLRewriter.prototype.transform;
+  vi.spyOn(HTMLRewriter.prototype, 'transform').mockImplementation(function (response) {
+    fed.calls++;
+    const counter = new TransformStream({ transform: (chunk, controller) => ((fed.bytes += chunk.byteLength), controller.enqueue(chunk)) });
+    return transform.call(this, new Response(response.body.pipeThrough(counter)));
+  });
+  return fed;
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+it('does not run the microdata parser on a page with no Recipe scope', async () => {
+  const fed = parserInput();
+  await failure(`<html><body>${'<p>A long life story.</p>'.repeat(5000)}</body></html>`);
+  expect(fed.calls).toBe(0);
+});
+
+it('stops feeding the parser once a usable Recipe scope has closed', async () => {
+  const fed = parserInput();
+  const comments = '<li class="comment"><p>Made these twice, so good!</p></li>'.repeat(20000); // About 1 MB.
+  const html = jetpack.replace('<p>Do more: comments</p>', `<ol class="comments">${comments}</ol>`);
+
+  expect((await extracted(null, html)).title).toBe('Crispy Chewy Chocolate Chip Cookies');
+  expect(fed.bytes).toBeLessThan(200 * 1024);
+});

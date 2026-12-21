@@ -141,9 +141,15 @@ const microdataNode = async (html) => {
   // Most pages reaching here have no microdata at all, and parsing costs milliseconds per megabyte
   // against the free plan's 10 ms of CPU. Skip a page with no Recipe scope, start at the first one,
   // and stop feeding the parser once a usable recipe has closed (what follows is mostly comments).
-  const start = html.search(/itemtype\s*=\s*["']?https?:\/\/schema\.org\/Recipe\b/i);
+  // The same test as the RECIPE selector (an itemtype ending in schema.org/Recipe), loosened to
+  // catch every page the selector would, and a few more.
+  const start = html.search(/itemtype\s*=\s*["']?[^"'>]*schema\.org\/Recipe(?=["'\s>])/i);
   if (start < 0) return null;
-  let at = html.lastIndexOf('<', start);
+  // A match inside a script, style or comment is a decoy the parser cannot tell from markup when it
+  // starts there. Parse the whole page then, so it sees what is code.
+  const opened = (open, close) => html.lastIndexOf(open, start) > html.lastIndexOf(close, start);
+  const quoted = opened('<script', '</script') || opened('<style', '</style') || opened('<!--', '-->');
+  let at = quoted ? 0 : html.lastIndexOf('<', start);
   let done = false;
   const encoder = new TextEncoder();
   const body = new ReadableStream({
@@ -166,7 +172,11 @@ const microdataNode = async (html) => {
       element(el) {
         const recipe = {};
         recipes.push(recipe);
-        el.onEndTag(() => void (done ||= LISTS.some((prop) => recipe[prop])));
+        try {
+          el.onEndTag(() => void (done ||= LISTS.some((prop) => recipe[prop])));
+        } catch {
+          // A void element such as <link> can carry the itemtype but has no end tag and no content.
+        }
       },
     })
     // Jetpack marks its directions with a class and no itemprop.
