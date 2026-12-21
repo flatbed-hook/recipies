@@ -3,8 +3,9 @@
 // ponytail: substring scan, O(recipes x text). Holds to ~1,000 recipes — what breaks first is
 // the download, not the scan. Upgrade path is paging or server-side filtering, not an index.
 
+// iPhones type a curly apostrophe, so both kinds count as the straight one.
 // Lowercase and strip accents, so "jalapeno" matches "jalapeño" and "saute" matches "sauté".
-const fold = (text) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const fold = (text) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[‘’]/g, "'").toLowerCase();
 
 // Every word must appear, in any order. Splitting on dashes and commas too means "lemon garlic"
 // and "lemon-garlic" find the same recipes.

@@ -62,6 +62,12 @@ it('strips diacritics both ways', () => {
   expect(filterRecipes([{ title: 'Sauté', ingredients: [], tags: [] }], 'saute')).toHaveLength(1);
 });
 
+it('matches curly and straight apostrophes both ways', () => {
+  expect(titles('za’atar')).toEqual(["Honey Roasted Za'atar Chicken with Dried Fruit"]);
+  expect(titles('za’atar')).toEqual(titles("za'atar"));
+  expect(filterRecipes([{ title: 'Shepherd’s Pie' }], "shepherd's")).toHaveLength(1);
+});
+
 it('filters by a clicked tag', () => {
   expect(titles('', 'Soups').length).toBeGreaterThan(0);
   for (const r of filterRecipes(recipes, '', 'Soups')) expect(r.tags).toContain('Soups');
