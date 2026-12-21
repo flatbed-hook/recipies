@@ -200,10 +200,15 @@ Three things are normalised on the way in, because every site does them differen
 - **JSON-LD is the primary path.** Coverage is real: Web Data Commons' October 2024 crawl found
   `schema.org/Recipe` on 37,304 hosts, and Google's structured-data requirements push recipe sites to
   publish it.
-- **Microdata is a secondary path** only if JSON-LD is absent, and only if it proves necessary in
-  practice. It is not built speculatively.
+- **Microdata is a secondary path**, read only when a page has no JSON-LD Recipe. Ticket 31 showed it
+  necessary: Smitten Kitchen and other blogs on Jetpack's recipe card publish nothing else. It is read
+  with the runtime's own `HTMLRewriter`. A post with no markup at all still fails.
 - **No LLM, no API key, no per-recipe cost.** A page without machine-readable markup fails with a clear
   message and the user pastes the recipe in manually. This is a deliberate accepted limitation.
+- **A site that refuses the fetch is named as such** (401, 403, 429 or 503). The writer is told the site
+  would not let us in and to paste the recipe by hand, not to check a link that is correct. This
+  replaces the earlier rule that every failure looks the same (ticket 35). There are no retries and no
+  attempt to get round the refusal.
 - **Extraction runs server-side** in a Pages Function, because a browser cannot fetch arbitrary
   third-party origins under CORS. Requests send a normal browser User-Agent, since some sites reject
   default agents.
