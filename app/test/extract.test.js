@@ -514,3 +514,36 @@ it('gives the paste-by-hand message for a pin with only image links, without fet
   expect((await response.json()).error).toMatch(/by hand/i);
   expect(stub).toHaveBeenCalledTimes(1);
 });
+
+// ── Ticket 32: justtherecipe.com is only a wrapper round the real link ───────
+
+const wrap = (target) => `https://www.justtherecipe.com/?url=${encodeURIComponent(target)}`;
+
+it('unwraps a justtherecipe.com link, pasted or behind a pin, and records the real source', async () => {
+  const stub = serveMap({
+    [SOURCE]: { body: page(recipeLd()) },
+    [PIN_URL]: { body: pinPage(wrap(SOURCE)) },
+  });
+
+  for (const url of [wrap(SOURCE), PIN_URL])
+    expect(await (await post({ url })).json()).toMatchObject({ title: 'Tabbouleh', source: { url: SOURCE } });
+  expect(stub.mock.calls.map(([requested]) => requested)).toEqual([SOURCE, PIN_URL, SOURCE]);
+});
+
+it('holds an unwrapped link to the same public-host rule, fetching nothing', async () => {
+  const stub = serve(page(recipeLd()));
+
+  for (const target of ['http://169.254.169.254/latest/meta-data/', 'http://localhost:8080/', 'file:///etc/passwd', 'nonsense'])
+    expect((await post({ url: wrap(target) })).status).toBe(502);
+  expect(stub).not.toHaveBeenCalled();
+});
+
+it('gives the paste-by-hand message for a justtherecipe.com link with nothing inside', async () => {
+  const shell = 'https://www.justtherecipe.com/';
+  serveMap({ [shell]: { body: '<html><head><title>Just the Recipe</title></head><body><script src="flutter_bootstrap.js"></script></body></html>' } });
+
+  const response = await post({ url: shell });
+
+  expect(response.status).toBe(422);
+  expect((await response.json()).error).toMatch(/by hand/i);
+});

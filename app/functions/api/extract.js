@@ -218,7 +218,16 @@ const pinTarget = (html) => {
   return null;
 };
 
-const fetchPage = async (url) => {
+// justtherecipe.com is an app shell with no recipe in its HTML; the real page is its ?url= parameter.
+const unwrap = (link) => {
+  const { hostname, searchParams } = new URL(link);
+  return (/^(www\.)?justtherecipe\.com$/i.test(hostname) && searchParams.get('url')) || link;
+};
+
+// Every outbound request goes through here, so this is where the public-host rule is enforced.
+const fetchPage = async (link) => {
+  const url = isPublic(link) ? unwrap(link) : link;
+  if (!isPublic(url)) return null;
   const response = await fetch(url, { headers: BROWSER }).catch(() => null);
   // response.url is where the redirect chain actually landed — re-check it, since the host that
   // was public at the start of the chain is not necessarily the host at the end of it.
@@ -232,8 +241,6 @@ export const onRequestPost = async (context) => {
   const { url } = (await context.request.json().catch(() => ({}))) ?? {};
   if (!/^https?:\/\//i.test(String(url ?? '')))
     return Response.json({ error: 'Paste a recipe link starting with http:// or https://' }, { status: 400 });
-  if (!isPublic(url))
-    return Response.json({ error: 'That page could not be fetched. Check the link, or paste the recipe in by hand below.' }, { status: 502 });
 
   // redirect:'follow' is the default, so a shortened link already lands on the real page and
   // response.url is where it landed. Only pins need resolving by hand.
