@@ -64,7 +64,7 @@ let loadedAt = '';
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
 
 const addRow = (listId, value = '') => {
-  const input = el('input', { value, className: 'row-input' });
+  const input = el('input', { value, className: 'row-input', enterKeyHint: 'next' });
   const row = el('li');
   row.append(
     input,
@@ -80,6 +80,15 @@ const addRow = (listId, value = '') => {
 const rows = (listId) => [...document.querySelectorAll('#' + listId + ' .row-input')].map((input) => input.value.trim()).filter(Boolean);
 
 for (const button of form.querySelectorAll('[data-add]')) button.onclick = () => addRow(button.dataset.add).focus();
+
+// Enter in a one-line field would submit the form, storing a half-finished recipe. In a row it moves
+// to the next one, adding it if needed; anywhere else it does nothing. Save is only the Save button.
+form.onkeydown = (event) => {
+  if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return;
+  event.preventDefault();
+  const row = event.target.closest('.rows li');
+  if (row) (row.nextElementSibling?.querySelector('input') || addRow(row.parentElement.id)).focus();
+};
 
 const fill = (recipe = {}) => {
   loadedAt = recipe.updatedAt || '';
@@ -176,8 +185,14 @@ extractForm.onsubmit = async (event) => {
   const { body, error } = await send('/api/extract', 'POST', { url: extractForm.elements.url.value }, 'Could not fetch that recipe.');
 
   fetchButton.disabled = false;
-  if (body) return (fill(body), form.elements.title.focus());
-  extractProblem.textContent = error;
+  if (!body) return (extractProblem.textContent = error);
+
+  // Typed notes always survive, since pages do not publish any. Anything else is asked about.
+  const { notes } = form.elements;
+  const filled = [...form.elements].some((field) => field.value && field !== notes);
+  if (filled && !confirm('Replace what is already in the form with the fetched recipe? Your notes will stay.')) return;
+  fill({ ...body, notes: notes.value || body.notes });
+  form.elements.title.focus();
 };
 
 // confirm() is the confirmation. A native modal is unmissable on a phone and needs no markup.
