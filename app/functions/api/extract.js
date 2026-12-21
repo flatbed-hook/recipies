@@ -229,7 +229,7 @@ const isPublic = (value) => {
 // ponytail: best-effort by construction. Pinterest's robots.txt disallows everything and this
 // depends on their embedded JSON shape, so it is expected to break — when it does, the writer gets
 // the ordinary paste-by-hand message. No retries, no caching, no propping it up.
-const PIN = /^(www\.)?(pinterest\.[a-z.]+|pin\.it)$/i;
+const PIN = /^(([a-z]+\.)?pinterest\.[a-z.]+|pin\.it)$/i; // au.pinterest.com and the like answer for themselves.
 const PIN_IMAGE = /(^|\.)pinimg\.com$/i; // Pinterest's image CDN, listed before or after the source link at random.
 
 const pinTarget = (html) => {

@@ -607,3 +607,15 @@ it('says the same when the site behind a pin refuses, but reveals nothing about 
   landsOn('http://192.168.1.1/admin', 'Forbidden', { status: 403 });
   expect((await (await post({ url: 'https://bit.ly/short' })).json()).error).toMatch(/check the link/i);
 });
+
+// ── Ticket 36: Pinterest's country subdomains ────────────────────────────────
+
+it('resolves a pin on a country subdomain, and never takes one for the recipe', async () => {
+  const pin = 'https://au.pinterest.com/pin/583849539205943286/';
+  serveMap({
+    [pin]: { body: `<html><body><script>{"url":"https://in.pinterest.com/someone","link":"${SOURCE}"}</script></body></html>` },
+    [SOURCE]: { body: page(recipeLd()) },
+  });
+
+  expect(await (await post({ url: pin })).json()).toMatchObject({ title: 'Tabbouleh', source: { url: SOURCE } });
+});
