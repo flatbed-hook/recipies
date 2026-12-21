@@ -630,3 +630,57 @@ it("falls back to the page's og:image, and only when the recipe has no image of 
   expect(await imageOf(jetpack)).toBe('https://i0.wp.com/cookies.jpg?fit=1200%2C800&quality=89');
   expect(await imageOf(page(recipeLd({ image: 'https://example.com/photo.jpg' })))).toBe('https://example.com/photo.jpg');
 });
+
+// ── Ticket 38: review follow-ups ─────────────────────────────────────────────
+
+it("keeps an og:image URL whole when it contains an apostrophe, and prefers it to a data: image", async () => {
+  const og = `<meta property="og:image" content="https://example.com/chef's-special.jpg">`;
+  const imageOf = async (html) => (await extracted(null, html.replace('</head>', `${og}</head>`))).image;
+
+  expect(await imageOf(page(recipeLd()))).toBe("https://example.com/chef's-special.jpg");
+  expect(await imageOf(page(recipeLd({ image: 'data:image/gif;base64,R0lGODlh' })))).toBe("https://example.com/chef's-special.jpg");
+  expect(await imageOf(jetpack.replace('<h3', '<img itemprop="image" src="data:image/gif;base64,R0lGODlh"><h3'))).toBe("https://example.com/chef's-special.jpg");
+});
+
+it('reads a duration with zero years, months and fractional seconds, and never shows an unreadable one raw', async () => {
+  const timesOf = async (times) => {
+    const { prepTime, cookTime } = await extracted(recipeLd(times));
+    return [prepTime, cookTime];
+  };
+
+  expect(await timesOf({ prepTime: 'P0Y0M0DT3H0M0.000S' })).toEqual(['3 hr', '']);
+  expect(await timesOf({ totalTime: 'P0Y0M0DT3H0M0.000S' })).toEqual(['', '3 hr total']);
+  for (const unreadable of ['P1Y', 'PT1.5H', 'P2M']) expect(await timesOf({ totalTime: unreadable })).toEqual(['', '']);
+});
+
+it('pins the one-hour threshold for showing the total from both sides', async () => {
+  const cookOf = async (totalTime) => (await extracted(recipeLd({ prepTime: 'PT10M', cookTime: 'PT20M', totalTime }))).cookTime;
+
+  expect(await cookOf('PT1H29M')).toBe('20 min');
+  expect(await cookOf('PT1H30M')).toBe('20 min (1 hr 30 min total)');
+});
+
+it('keeps words apart across <br> and adjacent tags in microdata', async () => {
+  const html = jetpack.replace('1 cup packed', '<span>1</span><span>cup</span> packed<br>firmly,');
+
+  expect((await extracted(null, html)).ingredients[1]).toBe('1 cup packed firmly, brown sugar');
+});
+
+it('treats look-alike Pinterest hosts as ordinary pages, and real country domains as pins', async () => {
+  const decoy = 'https://www.example-kitchen.com/decoy';
+  for (const host of ['notpinterest.com', 'pinterest.com.example.net', 'pinimg.com.example.net', 'pin.it.example.net']) {
+    const url = `https://${host}/pin/1/`;
+    serveMap({ [url]: { body: page(recipeLd()) + pinPage(decoy) } });
+    expect(await (await post({ url })).json()).toMatchObject({ title: 'Tabbouleh', source: { url } });
+  }
+  for (const host of ['www.pinterest.co.uk', 'pinterest.com.au', 'fr.pinterest.com', 'pin.it']) {
+    const url = `https://${host}/pin/1/`;
+    serveMap({ [url]: { body: pinPage(SOURCE) }, [SOURCE]: { body: page(recipeLd()) } });
+    expect(await (await post({ url })).json()).toMatchObject({ source: { url: SOURCE } });
+  }
+});
+
+it('ignores microdata outside a schema.org Recipe scope', async () => {
+  const { status } = await failure('<div itemscope itemtype="https://schema.org/Article"><li itemprop="recipeIngredient">1 cup bulgur</li></div>');
+  expect(status).toBe(422);
+});

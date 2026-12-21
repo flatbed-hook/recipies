@@ -51,9 +51,11 @@ const lines = (value) => {
 };
 
 // ISO-8601 durations become the style the 16 migrated recipes already use: "20 min", "1 hr 15 min".
-// Anything that is not a duration is kept as text — plenty of sites put "about 30 minutes" in here.
+// Prose is kept as text — plenty of sites put "about 30 minutes" in here — but an ISO duration we
+// cannot read (a month, a fractional hour) is dropped rather than shown raw.
+// Zero years and months are allowed, since some plugins emit "P0Y0M0DT3H0M0.000S".
 const hoursMinutes = (value) => {
-  const parts = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(text(value).toUpperCase());
+  const parts = /^P(?:0+Y)?(?:0+M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+(?:\.\d+)?S)?)?$/.exec(text(value).toUpperCase());
   if (!parts) return null;
   const [weeks, days, hours, minutes] = parts.slice(1).map((part) => Number(part ?? 0));
   return [weeks * 168 + days * 24 + hours, minutes];
@@ -61,7 +63,7 @@ const hoursMinutes = (value) => {
 
 const duration = (value) => {
   const parts = hoursMinutes(value);
-  if (!parts) return text(value);
+  if (!parts) return /^P(T|\d)/i.test(text(value)) ? '' : text(value);
   const [hr, minutes] = parts;
   // Seconds are deliberately not rendered: PT0S means "unset", and no recipe times a step to the second.
   return [hr && `${hr} hr`, minutes && `${minutes} min`].filter(Boolean).join(' ');
@@ -90,7 +92,8 @@ const image = (value, base) => {
   const one = first(value);
   const raw = typeof one === 'string' ? one : text(one?.url);
   try {
-    return raw ? new URL(raw, base).href : '';
+    const { href, protocol } = new URL(raw, base);
+    return raw && /^https?:$/.test(protocol) ? href : '';
   } catch {
     return '';
   }
@@ -128,18 +131,44 @@ const PROPS = ['name', 'description', 'image', 'recipeYield', 'prepTime', 'cookT
 const LISTS = ['recipeIngredient', 'ingredients', 'recipeInstructions'];
 const RECIPE = '[itemtype$="schema.org/Recipe"]';
 
+const CHUNK = 64 * 1024;
+
 // Only for pages with no JSON-LD Recipe: Smitten Kitchen and other blogs on Jetpack's recipe card.
 // Returns the shape a JSON-LD node has, so everything downstream is shared.
 // ponytail: nested scopes are not modelled, the first value of a single-value property wins. The
 // writer reviews the result; model scopes if a real site comes out wrong.
 const microdataNode = async (html) => {
-  // HTMLRewriter does not close a <p> at a <div>, so WordPress's "<p><div>...</p>" would end the div
-  // early. A plain <p> matters here only as a line break, so make it one.
-  const tidy = html.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<p\b(?![^>]*\bitemprop)[^>]*>/gi, '<br>');
+  // Most pages reaching here have no microdata at all, and parsing costs milliseconds per megabyte
+  // against the free plan's 10 ms of CPU. Skip a page with no Recipe scope, start at the first one,
+  // and stop feeding the parser once a usable recipe has closed (what follows is mostly comments).
+  const start = html.search(/itemtype\s*=\s*["']?https?:\/\/schema\.org\/Recipe\b/i);
+  if (start < 0) return null;
+  let at = html.lastIndexOf('<', start);
+  let done = false;
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    pull(controller) {
+      if (done || at >= html.length) return controller.close();
+      // Cut at a '<', so no tag is split across chunks.
+      const cut = html.lastIndexOf('<', at + CHUNK);
+      const end = at + CHUNK >= html.length ? html.length : cut > at ? cut : at + CHUNK;
+      // HTMLRewriter does not close a <p> at a <div>, so WordPress's "<p><div>...</p>" would end the
+      // div early. A plain <p> matters here only as a line break, so make it one.
+      controller.enqueue(encoder.encode(html.slice(at, end).replace(/<p\b(?![^>]*\bitemprop)[^>]*>/gi, '<br>')));
+      at = end;
+    },
+  });
   const recipes = []; // One per Recipe scope, so a "related recipes" teaser cannot blend into the real one.
   let current = null; // The value that text is being collected into.
+  let code = false; // Inside a <script> or <style>, whose text is not recipe text.
   await new HTMLRewriter()
-    .on(RECIPE, { element: () => void recipes.push({}) })
+    .on(RECIPE, {
+      element(el) {
+        const recipe = {};
+        recipes.push(recipe);
+        el.onEndTag(() => void (done ||= LISTS.some((prop) => recipe[prop])));
+      },
+    })
     // Jetpack marks its directions with a class and no itemprop.
     .on(`${RECIPE} [itemprop], ${RECIPE} .jetpack-recipe-directions`, {
       element(el) {
@@ -159,16 +188,23 @@ const microdataNode = async (html) => {
         (node[prop] ??= []).push(slot);
       },
     })
+    .on(`${RECIPE} script, ${RECIPE} style`, {
+      element(el) {
+        code = true;
+        el.onEndTag(() => void (code = false));
+      },
+    })
     .on(`${RECIPE} *`, {
       element(el) {
-        if (current?.breaks && /^(p|li|div|br)$/.test(el.tagName)) current.text += '\n';
+        // Any tag separates words, as text() does for JSON-LD; text() later folds the extra spaces.
+        if (current) current.text += current.breaks && /^(p|li|div|br)$/.test(el.tagName) ? '\n' : ' ';
       },
       // A line break in the source is only a space; the tags above are what separate steps.
       text(chunk) {
-        if (current) current.text += chunk.text.replace(/\s+/g, ' ');
+        if (current && !code) current.text += chunk.text.replace(/\s+/g, ' ');
       },
     })
-    .transform(new Response(tidy))
+    .transform(new Response(body))
     .text()
     .catch(() => ''); // Markup the parser refuses is an unextractable page, not a server error.
   const found = recipes.find((recipe) => LISTS.some((prop) => recipe[prop]));
@@ -187,7 +223,7 @@ const tags = (...values) => values.flatMap((value) => (Array.isArray(value) ? va
 const servings = (value) => [].concat(value ?? []).map(text).find((entry) => /\p{L}/u.test(entry)) ?? text(first(value));
 
 const openGraph = (html, property) =>
-  text(new RegExp(`<meta[^>]+property=["']og:${property}["'][^>]+content=["']([^"']*)["']`, 'i').exec(html)?.[1]);
+  text(new RegExp(`<meta[^>]+property=["']og:${property}["'][^>]+content=(["'])(.*?)\\1`, 'i').exec(html)?.[2]);
 
 const siteName = (html, url) => openGraph(html, 'site_name') || new URL(url).hostname.replace(/^www\./, '');
 
@@ -231,7 +267,7 @@ const isPublic = (value) => {
 // ponytail: best-effort by construction. Pinterest's robots.txt disallows everything and this
 // depends on their embedded JSON shape, so it is expected to break — when it does, the writer gets
 // the ordinary paste-by-hand message. No retries, no caching, no propping it up.
-const PIN = /^(([a-z]+\.)?pinterest\.[a-z.]+|pin\.it)$/i; // au.pinterest.com and the like answer for themselves.
+const PIN = /^(([a-z]+\.)?pinterest\.(com?\.)?[a-z]{2,3}|pin\.it)$/i; // au.pinterest.com and the like answer for themselves.
 const PIN_IMAGE = /(^|\.)pinimg\.com$/i; // Pinterest's image CDN, listed before or after the source link at random.
 
 const pinTarget = (html) => {
