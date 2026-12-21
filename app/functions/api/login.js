@@ -1,7 +1,13 @@
 // The one shared edit password. It is a binding, never a value in this repository:
 //   local dev / tests  ->  app/.dev.vars (gitignored):  EDIT_PASSWORD=whatever
 //   production         ->  wrangler pages secret put EDIT_PASSWORD
-// Rotating it needs no front-end redeploy, and invalidates every issued token.
+// A deployment keeps the secret it was built with, so changing it takes effect only on the next
+// build, and every older deployment stays online with the old password and the live database:
+//   1. cd app && npx wrangler pages secret put EDIT_PASSWORD --project-name recipies
+//   2. push a commit (an empty one will do) and wait for the build
+//   3. in the Pages dashboard, delete every older deployment, including branch previews
+//   4. check that the new password logs in and the old one does not
+// Use at least four random words: nothing slows down guessing. Every issued token stops working too.
 
 const encode = (value) => new TextEncoder().encode(String(value));
 
@@ -13,13 +19,13 @@ const matches = async (a, b) => crypto.subtle.timingSafeEqual(await sha256(a), a
 
 const hex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
-// The token is derived from the password, so nothing is stored server-side and rotating the
-// password invalidates every token at once. It is stretched rather than a bare hash: a token
-// that leaks (localStorage, a shared device) must not crack back to the password itself.
-// ponytail: 25k iterations is ~3ms, chosen to stay inside the Workers free-tier 10ms CPU budget
+// The token is derived from the password, so nothing is stored server-side and a deployment
+// with a new password refuses every token issued before it. It is stretched rather than a bare
+// hash: a token that leaks (localStorage, a shared device) must not crack back to the password.
+// ponytail: 25k iterations measured ~5ms of CPU on an M-series Mac (not on Cloudflare), chosen to stay inside the Workers free-tier 10ms CPU budget
 // — raise it on a paid plan, or move to Cloudflare Access when per-user revocation matters.
 const ITERATIONS = 25000;
-let derived; // One isolate serves many requests; only the first pays the stretching cost.
+let derived; // One isolate serves many requests; only its first login or token check pays the stretching cost.
 
 const tokenFor = async (password) => {
   if (derived?.password !== password) {
