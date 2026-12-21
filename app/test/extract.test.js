@@ -475,3 +475,42 @@ it('never uses microdata when the page has a JSON-LD Recipe', async () => {
 
   expect(recipe).toMatchObject({ title: 'Tabbouleh', ingredients: ['1 cup bulgur', '3 tbsp lemon juice'], servings: '' });
 });
+
+// ── Ticket 30: a pin's own images are not its source ─────────────────────────
+
+// Answers each URL from a map, and anything unlisted with a 404, so a wrong hop fails the test.
+const serveMap = (pages) => {
+  const stub = vi.fn(async (requested) => {
+    const { body = '', status = body ? 200 : 404 } = pages[requested] ?? {};
+    const response = new Response(body, { status, headers: { 'content-type': 'text/html' } });
+    Object.defineProperty(response, 'url', { value: String(requested) });
+    return response;
+  });
+  vi.stubGlobal('fetch', stub);
+  return stub;
+};
+
+// Trimmed from pinterest.com/pin/583849539205943286. The order of these keys changes between responses.
+const PIN_IMAGES = '"images_236x":{"width":236,"url":"https://i.pinimg.com/236x/94/ed/b1/94edb1.jpg"},"images_orig":{"url":"https:\\/\\/i.pinimg.com\\/originals\\/94\\/ed\\/b1\\/94edb1.jpg"}';
+
+it("skips Pinterest's own image URLs when they come before the source link", async () => {
+  const stub = serveMap({
+    [PIN_URL]: { body: `<html><body><script>{${PIN_IMAGES},"link":"${SOURCE}"}</script></body></html>` },
+    [SOURCE]: { body: page(recipeLd()) },
+  });
+
+  const recipe = await (await post({ url: PIN_URL })).json();
+
+  expect(recipe).toMatchObject({ title: 'Tabbouleh', source: { url: SOURCE } });
+  expect(stub.mock.calls.map(([requested]) => requested)).toEqual([PIN_URL, SOURCE]);
+});
+
+it('gives the paste-by-hand message for a pin with only image links, without fetching the image', async () => {
+  const stub = serveMap({ [PIN_URL]: { body: `<html><body><script>{${PIN_IMAGES}}</script></body></html>` } });
+
+  const response = await post({ url: PIN_URL });
+
+  expect(response.status).toBe(502);
+  expect((await response.json()).error).toMatch(/by hand/i);
+  expect(stub).toHaveBeenCalledTimes(1);
+});

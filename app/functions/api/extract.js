@@ -203,12 +203,14 @@ const isPublic = (value) => {
 // depends on their embedded JSON shape, so it is expected to break — when it does, the writer gets
 // the ordinary paste-by-hand message. No retries, no caching, no propping it up.
 const PIN = /^(www\.)?(pinterest\.[a-z.]+|pin\.it)$/i;
+const PIN_IMAGE = /(^|\.)pinimg\.com$/i; // Pinterest's image CDN, listed before or after the source link at random.
 
 const pinTarget = (html) => {
   for (const [, link] of html.matchAll(/"(?:link|url)"\s*:\s*"(https?:\/\/[^"]+)"/gi)) {
     const candidate = link.replace(/\\\//g, '/');
     try {
-      if (!PIN.test(new URL(candidate).hostname) && isPublic(candidate)) return candidate;
+      const { hostname } = new URL(candidate);
+      if (!PIN.test(hostname) && !PIN_IMAGE.test(hostname) && isPublic(candidate)) return candidate;
     } catch {
       // Not a URL we can use; keep looking.
     }
