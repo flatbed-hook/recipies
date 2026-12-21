@@ -65,12 +65,13 @@ fetch('/api/recipes/' + slug).then(async (response) => {
 
   if (recipe.ingredients && recipe.ingredients.length) main.append(el('h2', 'Ingredients'), list('ul', recipe.ingredients, 'ingredients'));
   if (recipe.steps && recipe.steps.length) main.append(el('h2', 'Instructions'), list('ol', recipe.steps, 'steps'));
-  if (recipe.notes) main.append(el('h2', 'Notes'), el('p', recipe.notes));
-  if (recipe.source && recipe.source.url) {
-    const link = el('a', recipe.source.name || recipe.source.url);
-    link.href = recipe.source.url;
+  if (recipe.notes) main.append(el('h2', 'Notes'), el('p', recipe.notes, 'notes'));
+  const { url, name } = recipe.source || {};
+  if (url || name) {
+    const credit = el(url ? 'a' : 'span', name || url);
+    if (url) credit.href = url;
     const footer = el('footer', 'Source: ', 'source');
-    footer.append(link);
+    footer.append(credit);
     main.append(footer);
   }
 }).catch(() => notFound('That recipe could not be loaded. Check your connection and try again.'));

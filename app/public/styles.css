@@ -33,6 +33,7 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .14 0 0 0 0 .11 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   margin: 0;
   line-height: var(--dp-typography-reading-leading);
+  overflow-wrap: break-word; /* A source with no name shows its whole address. */
 }
 a { color: var(--dp-color-primary); text-underline-offset: 3px; }
 a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible {
@@ -74,6 +75,7 @@ h1, h2 { font-family: var(--dp-typography-display); font-weight: 500; letter-spa
 h1 { font-size: clamp(46px, 6vw, 70px); line-height: 1.02; margin: 0 0 1rem; }
 h2 { font-size: 1.9rem; line-height: 1.15; margin: 3rem 0 1rem; }
 p { max-width: 64ch; }
+.description, .notes { white-space: pre-line; } /* Typed in multi-line boxes, so line breaks count. */
 .description { font-family: var(--dp-typography-display); font-size: 1.25rem; line-height: 1.55; color: var(--dp-color-ink-muted); }
 
 /* Facts tray: a pale sheet with uneven corners. */
@@ -139,6 +141,7 @@ p { max-width: 64ch; }
   font-size: var(--dp-typography-caption);
   color: var(--dp-color-ink-muted);
 }
+.source a { padding-block: 0.9rem; } /* A finger-sized target; inline padding moves nothing. */
 
 /* Index: broad ruled rows on one paper sheet. */
 .recipe-list {
