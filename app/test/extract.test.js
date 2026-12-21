@@ -547,3 +547,24 @@ it('gives the paste-by-hand message for a justtherecipe.com link with nothing in
   expect(response.status).toBe(422);
   expect((await response.json()).error).toMatch(/by hand/i);
 });
+
+// ── Ticket 33: total time ────────────────────────────────────────────────────
+
+it('shows the total time when it is the only one, or when it is much longer than prep and cook', async () => {
+  const timesOf = async (times) => {
+    const { prepTime, cookTime } = await extracted(recipeLd(times));
+    return [prepTime, cookTime];
+  };
+
+  // jewishfoodsociety.org's challah, then kingarthurbaking.com's no-knead loaf.
+  expect(await timesOf({ prepTime: '', cookTime: '', totalTime: 'PT3H' })).toEqual(['', '3 hr total']);
+  expect(await timesOf({ prepTime: 'PT5M', cookTime: 'PT40M', totalTime: 'PT5H35M' })).toEqual(['5 min', '40 min (5 hr 35 min total)']);
+  expect(await timesOf({ prepTime: 'PT20M', totalTime: 'PT8H20M' })).toEqual(['20 min', '8 hr 20 min total']);
+  // smittenkitchen.com's lentils: prose is already a sentence, so it is left as written.
+  expect(await timesOf({ totalTime: '1 hour 45 minutes, mostly hands off' })).toEqual(['', '1 hour 45 minutes, mostly hands off']);
+  // An ordinary recipe gains nothing, and neither does one whose times cannot be compared.
+  expect(await timesOf({ prepTime: 'PT60M', cookTime: 'PT45M', totalTime: 'PT1H45M' })).toEqual(['60 min', '45 min']);
+  expect(await timesOf({ prepTime: 'PT10M', cookTime: 'PT20M', totalTime: 'PT1H29M' })).toEqual(['10 min', '20 min']);
+  expect(await timesOf({ prepTime: 'PT10M', cookTime: 'about an hour', totalTime: 'PT5H' })).toEqual(['10 min', 'about an hour']);
+  expect(await timesOf({ prepTime: 'PT0S', cookTime: 'PT0S', totalTime: 'PT0S' })).toEqual(['', '']);
+});

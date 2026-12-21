@@ -49,13 +49,35 @@ const lines = (value) => {
 
 // ISO-8601 durations become the style the 16 migrated recipes already use: "20 min", "1 hr 15 min".
 // Anything that is not a duration is kept as text — plenty of sites put "about 30 minutes" in here.
-const duration = (value) => {
+const hoursMinutes = (value) => {
   const parts = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(text(value).toUpperCase());
+  if (!parts) return null;
+  const [weeks, days, hours, minutes] = parts.slice(1).map((part) => Number(part ?? 0));
+  return [weeks * 168 + days * 24 + hours, minutes];
+};
+
+const duration = (value) => {
+  const parts = hoursMinutes(value);
   if (!parts) return text(value);
-  const [weeks, days, hours, minutes] = parts.slice(1).map(Number);
-  const hr = (weeks || 0) * 168 + (days || 0) * 24 + (hours || 0);
+  const [hr, minutes] = parts;
   // Seconds are deliberately not rendered: PT0S means "unset", and no recipe times a step to the second.
   return [hr && `${hr} hr`, minutes && `${minutes} min`].filter(Boolean).join(' ');
+};
+
+// There is no field for the total, so it joins the cook time, and only when leaving it out would
+// mislead: it is all the page gives, or resting adds an hour or more to prep plus cook.
+const times = (node) => {
+  const [prep, cook, total] = [node.prepTime, node.cookTime, node.totalTime].map(first);
+  const [prepTime, cookTime, totalTime] = [prep, cook, total].map(duration);
+  // Prose such as "about 30 minutes" is NaN here, so no comparison with it is ever true.
+  const minutes = (value) => {
+    const [hr, min] = hoursMinutes(text(value) || 'PT0M') ?? [NaN, NaN];
+    return hr * 60 + min;
+  };
+  const show = totalTime && ((!prepTime && !cookTime) || minutes(total) - minutes(prep) - minutes(cook) >= 60);
+  if (!show) return { prepTime, cookTime };
+  if (!hoursMinutes(total)) return { prepTime, cookTime: totalTime }; // Prose, kept as written.
+  return { prepTime, cookTime: cookTime ? `${cookTime} (${totalTime} total)` : `${totalTime} total` };
 };
 
 // image is a string, an ImageObject, or an array of either. recipeFrom drops anything not http(s),
@@ -171,8 +193,7 @@ const extract = async (html, url) => {
     description: text(first(node.description)),
     tags: tags(node.recipeCategory, node.recipeCuisine),
     servings: text(first(node.recipeYield)),
-    prepTime: duration(first(node.prepTime)),
-    cookTime: duration(first(node.cookTime)),
+    ...times(node),
     image: image(node.image, url),
     ingredients: lines(node.recipeIngredient ?? node.ingredients),
     steps: lines(node.recipeInstructions),
