@@ -41,7 +41,8 @@ const render = () => {
     a.textContent = recipe.title;
     const li = document.createElement('li');
     li.append(a);
-    if (recipe.tags?.length) li.append(Object.assign(document.createElement('span'), { className: 'cat', textContent: recipe.tags[0] }));
+    const label = recipe.tags?.find((tag) => tag !== 'Other'); // "Other" tells the reader nothing here.
+    if (label) li.append(Object.assign(document.createElement('span'), { className: 'cat', textContent: label }));
     // Decorative beside the title, so the alt is empty.
     if (recipe.image) li.append(Object.assign(document.createElement('img'), { loading: 'lazy', alt: '', onerror: (event) => event.target.remove(), src: recipe.image }));
     return li;
