@@ -619,3 +619,14 @@ it('resolves a pin on a country subdomain, and never takes one for the recipe', 
 
   expect(await (await post({ url: pin })).json()).toMatchObject({ title: 'Tabbouleh', source: { url: SOURCE } });
 });
+
+// ── Ticket 37: a photo for recipes whose markup has none ─────────────────────
+
+it("falls back to the page's og:image, and only when the recipe has no image of its own", async () => {
+  // Trimmed from smittenkitchen.com, entity-escaped ampersands included.
+  const og = '<meta property="og:image" content="https://i0.wp.com/cookies.jpg?fit=1200%2C800&#038;quality=89" />';
+  const imageOf = async (html) => (await extracted(null, html.replace('</head>', `${og}</head>`))).image;
+
+  expect(await imageOf(jetpack)).toBe('https://i0.wp.com/cookies.jpg?fit=1200%2C800&quality=89');
+  expect(await imageOf(page(recipeLd({ image: 'https://example.com/photo.jpg' })))).toBe('https://example.com/photo.jpg');
+});

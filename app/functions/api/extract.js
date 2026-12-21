@@ -186,8 +186,10 @@ const tags = (...values) => values.flatMap((value) => (Array.isArray(value) ? va
 // Recipe plugins publish the number alone and then with its unit: ["4", "4 loaves"]. Take the one with words.
 const servings = (value) => [].concat(value ?? []).map(text).find((entry) => /\p{L}/u.test(entry)) ?? text(first(value));
 
-const siteName = (html, url) =>
-  text(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']*)["']/i.exec(html)?.[1]) || new URL(url).hostname.replace(/^www\./, '');
+const openGraph = (html, property) =>
+  text(new RegExp(`<meta[^>]+property=["']og:${property}["'][^>]+content=["']([^"']*)["']`, 'i').exec(html)?.[1]);
+
+const siteName = (html, url) => openGraph(html, 'site_name') || new URL(url).hostname.replace(/^www\./, '');
 
 // Page in, the input shape recipeFrom accepts out. No slug, no validation, no saving — recipes.js
 // owns all three, and nothing here is stored until the writer presses Save in the form.
@@ -200,7 +202,7 @@ const extract = async (html, url) => {
     tags: tags(node.recipeCategory, node.recipeCuisine),
     servings: servings(node.recipeYield),
     ...times(node),
-    image: image(node.image, url),
+    image: image(node.image, url) || image(openGraph(html, 'image'), url),
     ingredients: lines(node.recipeIngredient ?? node.ingredients),
     steps: lines(node.recipeInstructions),
     source: { url, name: siteName(html, url) },
