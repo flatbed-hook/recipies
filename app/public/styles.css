@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap");
+/* Fonts load from <link> tags in each page, in parallel with this file rather than after it. */
 
 :root {
   --dp-color-ground: #eee6d6;
@@ -257,7 +257,9 @@ body.logged-in [data-requires-noauth] { display: none !important; }
 .recipe-form button:hover { background: var(--dp-color-surface-muted); }
 .recipe-form .save, .recipe-form .fetch { padding: 0.7rem 1.4rem; border-color: var(--dp-color-primary); background: var(--dp-color-primary); color: var(--dp-color-surface); }
 .recipe-form .save:hover, .recipe-form .fetch:hover { background: #4a5a3f; }
-.recipe-form .delete { padding: 0.7rem 1.4rem; margin-left: 0.5rem; border-color: #8a2a1c; color: #8a2a1c; }
+/* Delete sits at the far end of the line from Save, so a slip of the thumb does not reach it. */
+.form-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; }
+.recipe-form .delete { padding: 0.7rem 1.4rem; border-color: #8a2a1c; color: #8a2a1c; }
 .recipe-form .form-error { color: #8a2a1c; font-weight: 600; }
 .recipe-form .form-error:empty { display: none; }
 .recipe-form .form-ok { padding: 0.75rem 1rem; background: var(--dp-color-surface); border-left: 4px solid var(--dp-color-primary); border-radius: 12px 8px 14px 9px; color: var(--dp-color-primary); font-weight: 600; }
