@@ -221,12 +221,27 @@ body.logged-in [data-requires-noauth] { display: none !important; }
 .recipe-form label, .recipe-form fieldset { display: block; margin: 1rem 0; font-size: var(--dp-typography-reading-small); font-weight: 500; }
 .recipe-form fieldset { border: var(--dp-border-hairline) solid var(--dp-color-surface-muted); border-radius: 30px 16px 34px 20px / 18px 28px 16px 32px; padding: 1rem 1.25rem; }
 .recipe-form legend { font-family: var(--dp-typography-display); font-size: 1.25rem; padding: 0 0.4rem; }
-.recipe-form input, .recipe-form textarea { display: block; width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; margin-top: 0.25rem; }
+/* 16px text, because iOS zooms the page in on any smaller field. */
+.recipe-form input, .recipe-form textarea { display: block; width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; margin-top: 0.25rem; font-size: var(--dp-typography-body); }
 .recipe-form small { color: var(--dp-color-ink-muted); font-size: var(--dp-typography-metadata); font-weight: 400; }
-.recipe-form .rows { padding-left: 1.2rem; }
-.recipe-form .rows li { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
-.recipe-form .rows input { margin-top: 0; }
-.recipe-form button { flex-shrink: 0; padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
+/* Each row: the text box, then up, down and Remove. Steps carry a visible number. */
+.recipe-form .rows { list-style: none; margin: 0 0 0.75rem; padding: 0; counter-reset: row; }
+.recipe-form .rows li { counter-increment: row; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: start; gap: 0.5rem; margin-bottom: 0.75rem; }
+.recipe-form #steps li { grid-template-columns: 1.5rem minmax(0, 1fr) auto auto auto; }
+.recipe-form #steps li::before { content: counter(row); font-family: var(--dp-typography-display); font-size: 1.2rem; line-height: 44px; text-align: right; color: var(--dp-color-ink-muted); }
+.recipe-form .rows textarea { min-height: 44px; margin-top: 0; resize: vertical; field-sizing: content; }
+.recipe-form #steps textarea { min-height: 4.5rem; }
+@media (max-width: 700px) {
+  /* The box takes the whole width; its buttons sit on the line below, at the right. */
+  .recipe-form .rows .row-input { grid-column: 1 / -1; }
+  .recipe-form #steps .row-input { grid-column: 2 / -1; }
+  .recipe-form .rows li button { grid-row: 2; }
+  .recipe-form .rows li button:nth-of-type(1) { grid-column: -4; }
+  .recipe-form .rows li button:nth-of-type(2) { grid-column: -3; }
+  .recipe-form .rows li button:nth-of-type(3) { grid-column: -2; }
+  .recipe-form fieldset { padding: 0.75rem 0.9rem; }
+}
+.recipe-form button { flex-shrink: 0; min-height: 44px; padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
 .recipe-form button:hover { background: var(--dp-color-surface-muted); }
 .recipe-form .save, .recipe-form .fetch { padding: 0.7rem 1.4rem; border-color: var(--dp-color-primary); background: var(--dp-color-primary); color: var(--dp-color-surface); }
 .recipe-form .save:hover, .recipe-form .fetch:hover { background: #4a5a3f; }

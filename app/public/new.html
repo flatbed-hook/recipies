@@ -64,7 +64,7 @@ let loadedAt = '';
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
 
 const addRow = (listId, value = '') => {
-  const input = el('input', { value, className: 'row-input', enterKeyHint: 'next' });
+  const input = el('textarea', { value, className: 'row-input', rows: 1, enterKeyHint: 'next' });
   const row = el('li');
   row.append(
     input,
@@ -84,11 +84,21 @@ for (const button of form.querySelectorAll('[data-add]')) button.onclick = () =>
 // Enter in a one-line field would submit the form, storing a half-finished recipe. In a row it moves
 // to the next one, adding it if needed; anywhere else it does nothing. Save is only the Save button.
 form.onkeydown = (event) => {
-  if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return;
+  const inRow = event.target.classList.contains('row-input');
+  if (event.key !== 'Enter' || event.isComposing || !(inRow || event.target.tagName === 'INPUT')) return;
   event.preventDefault();
-  const row = event.target.closest('.rows li');
-  if (row) (row.nextElementSibling?.querySelector('input') || addRow(row.parentElement.id)).focus();
+  const row = inRow && event.target.closest('li');
+  if (row) (row.nextElementSibling?.querySelector('.row-input') || addRow(row.parentElement.id)).focus();
 };
+
+// Rows grow to show all their text. CSS field-sizing does it where supported; this covers older
+// Safari. A hidden box measures 0, so it is measured again when it is next focused.
+const grow = (box) => {
+  if (CSS.supports('field-sizing', 'content') || !box.scrollHeight) return;
+  box.style.height = 'auto';
+  box.style.height = box.scrollHeight + 2 + 'px';
+};
+for (const type of ['input', 'focusin']) form.addEventListener(type, (event) => event.target.classList.contains('row-input') && grow(event.target));
 
 const fill = (recipe = {}) => {
   loadedAt = recipe.updatedAt || '';
@@ -101,6 +111,7 @@ const fill = (recipe = {}) => {
     // Three blank rows on the end, so the form is usable without clicking Add first.
     for (const value of [...(recipe[listId] || []), '', '', '']) addRow(listId, value);
   }
+  form.querySelectorAll('.row-input').forEach(grow);
 };
 
 const read = () => {
