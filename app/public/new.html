@@ -13,6 +13,8 @@
 <header class="site-header"><a class="home" href="/">← Recipes</a></header>
 <main class="form-page">
 <h1 id="form-title">New recipe</h1>
+<p class="draft-offer" id="draft-offer" data-requires-auth hidden>This form has unsaved changes from earlier.
+  <button type="button" class="restore">Bring them back</button> <button type="button" class="discard">Discard them</button></p>
 <p data-requires-noauth>Log in at the top of the page to add or edit a recipe.</p>
 <form id="extract-form" class="recipe-form link-card" data-requires-auth>
   <h2>Have a link? Paste it here</h2>
@@ -186,8 +188,26 @@ window.onbeforeunload = () => (hasUnsaved() ? true : undefined);
 // before now as out of date (auth.js reloads them when Back brings them back).
 const leave = (to) => {
   clean = snapshot();
+  sessionStorage.removeItem(draftKey);
   sessionStorage.setItem('recipes:saved', Date.now());
   location.assign(to);
+};
+
+// iPhone Safari can drop this page from memory and bring back only the title. So unsaved text is
+// kept in this tab's sessionStorage as the page goes, and offered back when the same form opens.
+const draftKey = 'recipes:draft:' + (editing || 'new');
+const offer = document.getElementById('draft-offer');
+addEventListener('pagehide', () => {
+  if (hasUnsaved()) sessionStorage.setItem(draftKey, snapshot());
+  else if (offer.hidden) sessionStorage.removeItem(draftKey); // Not while it is still on offer.
+});
+const offerDraft = () => {
+  const draft = sessionStorage.getItem(draftKey);
+  if (!draft || draft === clean) return;
+  offer.hidden = false;
+  // The draft keeps the version stamp it was typed against, so the conflict check still holds.
+  offer.querySelector('.restore').onclick = () => ((offer.hidden = true), fill(JSON.parse(draft)));
+  offer.querySelector('.discard').onclick = () => ((offer.hidden = true), sessionStorage.removeItem(draftKey));
 };
 
 // Every request that needs the login. Gives back { body } on success, { error, status } otherwise;
@@ -271,6 +291,7 @@ document.getElementById('delete').onclick = async () => {
 
 if (!editing) fill();
 clean = snapshot();
+if (!editing) offerDraft();
 if (editing) {
   document.title = 'Edit recipe | Recipes';
   document.getElementById('form-title').textContent = 'Edit recipe';
@@ -280,6 +301,7 @@ if (editing) {
       fill(recipe);
       clean = snapshot();
       document.getElementById('delete').hidden = false;
+      offerDraft();
     })
     .catch(() => {
       problem.textContent = 'That recipe could not be loaded, so there is nothing to edit yet.';

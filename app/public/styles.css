@@ -253,8 +253,9 @@ body.logged-in [data-requires-noauth] { display: none !important; }
   .recipe-form .rows li button:nth-of-type(3) { grid-column: -2; }
   .recipe-form fieldset { padding: 0.75rem 0.9rem; }
 }
-.recipe-form button { flex-shrink: 0; min-height: 44px; padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
-.recipe-form button:hover { background: var(--dp-color-surface-muted); }
+.draft-offer { padding: 0.75rem 1rem; background: var(--dp-color-surface); border-left: 4px solid var(--dp-color-art-accent); border-radius: 12px 8px 14px 9px; font-weight: 600; }
+.recipe-form button, .draft-offer button { flex-shrink: 0; min-height: 44px; padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
+.recipe-form button:hover, .draft-offer button:hover { background: var(--dp-color-surface-muted); }
 .recipe-form .save, .recipe-form .fetch { padding: 0.7rem 1.4rem; border-color: var(--dp-color-primary); background: var(--dp-color-primary); color: var(--dp-color-surface); }
 .recipe-form .save:hover, .recipe-form .fetch:hover { background: #4a5a3f; }
 /* Delete sits at the far end of the line from Save, so a slip of the thumb does not reach it. */
