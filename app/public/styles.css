@@ -1,4 +1,7 @@
-@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap");
+/* Fonts load from <link> tags in each page, in parallel with this file rather than after it. */
+
+/* hidden always hides, even where a rule below sets display (the closed login box is a flex form). */
+[hidden] { display: none !important; }
 
 :root {
   --dp-color-ground: #eee6d6;
@@ -33,6 +36,7 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .14 0 0 0 0 .11 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   margin: 0;
   line-height: var(--dp-typography-reading-leading);
+  overflow-wrap: break-word; /* A source with no name shows its whole address. */
 }
 a { color: var(--dp-color-primary); text-underline-offset: 3px; }
 a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible {
@@ -40,21 +44,33 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 3px;
 }
 .site-header {
-  padding: 1rem 2rem;
+  /* Flex, not floats: whatever wraps stays inside the header, where <main> cannot cover it. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 2rem;
   background: var(--dp-color-surface);
   border-bottom: var(--dp-border-hairline) solid var(--dp-color-surface-muted);
   border-radius: 0 0 46px 18px / 0 0 22px 12px;
   font-size: var(--dp-typography-control);
-  display: flow-root; /* Contain the floated login box. When it wraps on a phone, <main> covers whatever sticks out. */
 }
 .site-header a { color: var(--dp-color-ink); text-decoration: none; font-weight: 600; }
 .site-header a:hover { color: var(--dp-color-primary); text-decoration: underline; }
-main { position: relative; max-width: 860px; margin: 0 auto; padding: 3rem 2rem 4rem; }
+.site-header a, .site-header button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; white-space: nowrap; }
+.site-header .home { margin-right: auto; font-family: var(--dp-typography-display); font-size: 1.2rem; }
+/* "+ Add recipe" is the one filled control; Edit, Log in and Log out are outlined. */
+.site-header .add, .site-header .outline, .site-header .auth button { padding: 0 1rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
+.site-header .outline:hover, .site-header .auth button:hover { background: var(--dp-color-surface-muted); color: var(--dp-color-ink); text-decoration: none; }
+.site-header .add, .site-header .auth form button { border-color: var(--dp-color-primary); background: var(--dp-color-primary); color: var(--dp-color-surface); }
+.site-header .add:hover, .site-header .auth form button:hover { background: #4a5a3f; color: var(--dp-color-surface); text-decoration: none; }
+main { position: relative; isolation: isolate; max-width: 860px; margin: 0 auto; padding: 3rem 2rem 4rem; }
 
 /* Opening: serif statement beside a loose group of flat forms. Decorative only. */
 main::before, main::after {
   content: "";
   position: absolute;
+  z-index: -1; /* Behind the content, never over it. */
   pointer-events: none;
 }
 main::before {
@@ -69,12 +85,13 @@ main::after {
   border-radius: 44% 56% 38% 62% / 60% 42% 58% 40%;
   transform: rotate(12deg);
 }
-main > h1, main > .description, main > .filters { max-width: calc(100% - 220px); }
+main > h1, main > .description, main > .filters, main > .recipe-image { max-width: calc(100% - 220px); }
 
 h1, h2 { font-family: var(--dp-typography-display); font-weight: 500; letter-spacing: -0.02em; }
 h1 { font-size: clamp(46px, 6vw, 70px); line-height: 1.02; margin: 0 0 1rem; }
 h2 { font-size: 1.9rem; line-height: 1.15; margin: 3rem 0 1rem; }
 p { max-width: 64ch; }
+.description, .notes { white-space: pre-line; } /* Typed in multi-line boxes, so line breaks count. */
 .description { font-family: var(--dp-typography-display); font-size: 1.25rem; line-height: 1.55; color: var(--dp-color-ink-muted); }
 
 /* Facts tray: a pale sheet with uneven corners. */
@@ -90,24 +107,29 @@ p { max-width: 64ch; }
   font-size: var(--dp-typography-reading-small);
 }
 .meta strong { display: block; font-size: var(--dp-typography-metadata); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dp-color-ink-muted); }
+/* Finger-sized links; the negative margin keeps one row of them as tall as plain text. */
+.tag-links { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-block: -0.55rem; }
+.tag-links a { padding-block: 0.55rem; }
 
 .recipe-image {
+  /* Limits only, no width: the photo keeps its shape and a small one keeps its size. */
   display: block;
-  width: 100%;
+  max-width: 100%;
+  max-height: 45vh;
   margin: 2rem 0;
   border-radius: 42px 18px 54px 24px / 28px 46px 20px 50px;
-  filter: sepia(0.22) saturate(0.78);
-  transform: rotate(-1deg);
 }
 
 /* Ingredients sit in one clay field; steps in a moss basin. Light text on both. */
 .ingredients, .steps { margin: 0; color: var(--dp-color-surface); }
 .ingredients {
+  columns: 18rem; /* Two columns where they fit, one on a phone. */
+  column-gap: 3.5rem;
   padding: 1.75rem 2rem 1.75rem 3.25rem;
   background: var(--dp-color-field);
   border-radius: 46px 22px 38px 28px / 26px 40px 24px 44px;
 }
-.ingredients li { margin-bottom: 0.4rem; }
+.ingredients li { margin-bottom: 0.4rem; break-inside: avoid; }
 .ingredients li::marker { color: var(--dp-color-highlight); }
 .steps {
   list-style: none;
@@ -119,7 +141,8 @@ p { max-width: 64ch; }
 .steps li {
   counter-increment: step;
   display: grid;
-  grid-template-columns: 3.5rem 1fr;
+  grid-template-columns: 3.5rem minmax(0, 64ch);
+  align-items: baseline;
   gap: 1rem;
   padding: 1.25rem 0;
 }
@@ -127,7 +150,7 @@ p { max-width: 64ch; }
 .steps li::before {
   content: counter(step);
   font-family: var(--dp-typography-display);
-  font-size: 2.75rem;
+  font-size: 2.25rem;
   line-height: 1;
   color: var(--dp-color-highlight);
 }
@@ -140,6 +163,7 @@ p { max-width: 64ch; }
   font-size: var(--dp-typography-caption);
   color: var(--dp-color-ink-muted);
 }
+.source a { padding-block: 0.9rem; } /* A finger-sized target; inline padding moves nothing. */
 
 /* Index: broad ruled rows on one paper sheet. */
 .recipe-list {
@@ -149,11 +173,14 @@ p { max-width: 64ch; }
   background: var(--dp-color-surface);
   border-radius: 40px 18px 46px 22px / 22px 38px 18px 42px;
 }
-.recipe-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1rem 0; }
+.recipe-list:empty { display: none; }
+.recipe-list li { position: relative; display: flex; align-items: center; gap: 1rem; padding: 1rem 0; }
 .recipe-list li + li { border-top: var(--dp-border-hairline) solid var(--dp-color-surface-muted); }
-.recipe-list a { color: var(--dp-color-ink); font-family: var(--dp-typography-display); font-size: 1.3rem; line-height: 1.3; text-decoration: none; }
+.recipe-list a { flex: 1; color: var(--dp-color-ink); font-family: var(--dp-typography-display); font-size: 1.3rem; line-height: 1.3; text-decoration: none; }
+.recipe-list a::after { content: ""; position: absolute; inset: 0; } /* The whole row opens the recipe. */
 .recipe-list a:hover { color: var(--dp-color-primary); text-decoration: underline; }
 .recipe-list .cat { flex-shrink: 0; font-size: var(--dp-typography-metadata); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dp-color-ink-muted); }
+.recipe-list img { width: 64px; height: 64px; object-fit: cover; border-radius: 18px 10px 22px 12px / 12px 20px 10px 22px; }
 
 @media (max-width: 1000px) {
   main { padding: 2.5rem 1.5rem 3rem; }
@@ -162,14 +189,18 @@ p { max-width: 64ch; }
   main { padding: 2rem 16px 3rem; }
   main::before, main::after { display: none; }
   main > h1, main > .description, main > .filters { max-width: none; }
-  .site-header { padding: 1rem 16px; }
+  main > .recipe-image { max-width: 100%; }
+  .site-header { padding: 0.5rem 16px; }
+  .site-footer { padding: 0 16px 2rem; }
   .meta { grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem 1.25rem; }
   .ingredients { padding: 1.25rem 1.25rem 1.25rem 2.5rem; }
   .steps { padding: 0.5rem 1.25rem; }
-  .steps li { grid-template-columns: 2.5rem 1fr; gap: 0.75rem; }
+  .steps li { grid-template-columns: 2.5rem minmax(0, 1fr); gap: 0.75rem; }
   .steps li::before { font-size: 2rem; }
   .recipe-list { padding: 0.25rem 1.25rem; }
-  .recipe-list li { flex-direction: column; gap: 0.25rem; }
+  .recipe-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 1rem; }
+  .recipe-list .cat { grid-column: 1; }
+  .recipe-list img { grid-area: 1 / 2 / span 2; }
 }
 
 /* Controls: soft moss actions, quieter outlined alternative. */
@@ -179,21 +210,24 @@ input, textarea { font: inherit; color: var(--dp-color-ink); background: var(--d
 
 /* Search and tag filter. Filtering is client-side over the already-fetched array. */
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1.5rem 0; }
-.filters input { flex: 1 1 14rem; padding: 0.6rem 0.9rem; font-size: var(--dp-typography-reading-small); }
-.filters #tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.filters button { padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
+::placeholder { color: var(--dp-color-ink-muted); opacity: 0.8; }
+/* 16px, because iOS zooms the page in on any smaller field. */
+.filters input { flex: 1 1 14rem; min-width: 0; padding: 0.6rem 0.9rem; font-size: var(--dp-typography-body); }
+.filters #tags { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.filters button { min-height: 44px; padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
 .filters button:hover { background: var(--dp-color-surface-muted); }
 .filters button.active { background: var(--dp-color-primary); border-color: var(--dp-color-primary); color: var(--dp-color-surface); box-shadow: inset 0 0 0 3px var(--dp-color-primary), inset 0 0 0 4px var(--dp-color-highlight); }
+.filters #clear { padding: 0 0.5rem; border: 0; background: none; color: var(--dp-color-primary); text-decoration: underline; text-underline-offset: 3px; }
 .empty { color: var(--dp-color-ink-muted); font-style: italic; }
 
 
 /* Login gate: edit controls exist in the markup only for writers. The server enforces it. */
-.site-header .auth { float: right; font-size: var(--dp-typography-control); }
-.site-header .auth form { display: flex; gap: 0.4rem; }
-.site-header .auth input { padding: 0.25rem 0.6rem; }
-.site-header .auth button { padding: 0.25rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
-.site-header .auth button:hover { background: var(--dp-color-surface-muted); }
-.site-header .auth-error { clear: both; max-width: none; margin: 0; padding-top: 0.5rem; color: #8a2a1c; font-weight: 600; }
+.site-header .auth { display: flex; }
+/* Open, the box takes the rest of the line, or a line of its own on a phone. */
+.site-header .auth.open { flex: 1 1 17rem; min-width: 0; max-width: 26rem; }
+.site-header .auth form { display: flex; flex: 1; min-width: 0; gap: 0.5rem; } /* min-width: lets the field shrink at 320px in WebKit */
+.site-header .auth input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem; font-size: var(--dp-typography-body); }
+.site-header .auth-error { flex-basis: 100%; max-width: none; margin: 0; color: #8a2a1c; font-weight: 600; }
 .site-header .auth-error:empty { display: none; }
 body:not(.logged-in) [data-requires-auth] { display: none !important; }
 body.logged-in [data-requires-noauth] { display: none !important; }
@@ -202,23 +236,51 @@ body.logged-in [data-requires-noauth] { display: none !important; }
 .recipe-form label, .recipe-form fieldset { display: block; margin: 1rem 0; font-size: var(--dp-typography-reading-small); font-weight: 500; }
 .recipe-form fieldset { border: var(--dp-border-hairline) solid var(--dp-color-surface-muted); border-radius: 30px 16px 34px 20px / 18px 28px 16px 32px; padding: 1rem 1.25rem; }
 .recipe-form legend { font-family: var(--dp-typography-display); font-size: 1.25rem; padding: 0 0.4rem; }
-.recipe-form input, .recipe-form textarea { display: block; width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; margin-top: 0.25rem; }
+/* 16px text, because iOS zooms the page in on any smaller field. */
+.recipe-form input, .recipe-form textarea { display: block; width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; margin-top: 0.25rem; font-size: var(--dp-typography-body); }
 .recipe-form small { color: var(--dp-color-ink-muted); font-size: var(--dp-typography-metadata); font-weight: 400; }
-.recipe-form .rows { padding-left: 1.2rem; }
-.recipe-form .rows li { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
-.recipe-form .rows input { margin-top: 0; }
-.recipe-form button { flex-shrink: 0; padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
-.recipe-form button:hover { background: var(--dp-color-surface-muted); }
+/* Each row: the text box, then up, down and Remove. Steps carry a visible number. */
+.recipe-form .rows { list-style: none; margin: 0 0 0.75rem; padding: 0; counter-reset: row; }
+.recipe-form .rows li { counter-increment: row; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: start; gap: 0.5rem; margin-bottom: 0.75rem; }
+.recipe-form #steps li { grid-template-columns: 1.5rem minmax(0, 1fr) auto auto auto; }
+.recipe-form #steps li::before { content: counter(row); font-family: var(--dp-typography-display); font-size: 1.2rem; line-height: 44px; text-align: right; color: var(--dp-color-ink-muted); }
+.recipe-form .rows textarea { min-height: 44px; margin-top: 0; resize: vertical; field-sizing: content; }
+.recipe-form #steps textarea { min-height: 4.5rem; }
+@media (max-width: 700px) {
+  /* The box takes the whole width; its buttons sit on the line below, at the right. */
+  .recipe-form .rows .row-input { grid-column: 1 / -1; }
+  .recipe-form #steps .row-input { grid-column: 2 / -1; }
+  .recipe-form .rows li button { grid-row: 2; }
+  .recipe-form .rows li button:nth-of-type(1) { grid-column: -4; }
+  .recipe-form .rows li button:nth-of-type(2) { grid-column: -3; }
+  .recipe-form .rows li button:nth-of-type(3) { grid-column: -2; }
+  .recipe-form fieldset { padding: 0.75rem 0.9rem; }
+}
+.draft-offer { padding: 0.75rem 1rem; background: var(--dp-color-surface); border-left: 4px solid var(--dp-color-art-accent); border-radius: 12px 8px 14px 9px; font-weight: 600; }
+.recipe-form button, .draft-offer button { flex-shrink: 0; min-height: 44px; padding: 0.4rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
+.recipe-form button:hover, .draft-offer button:hover { background: var(--dp-color-surface-muted); }
 .recipe-form .save, .recipe-form .fetch { padding: 0.7rem 1.4rem; border-color: var(--dp-color-primary); background: var(--dp-color-primary); color: var(--dp-color-surface); }
 .recipe-form .save:hover, .recipe-form .fetch:hover { background: #4a5a3f; }
-.recipe-form .delete { padding: 0.7rem 1.4rem; margin-left: 0.5rem; border-color: #8a2a1c; color: #8a2a1c; }
+/* Delete sits at the far end of the line from Save, so a slip of the thumb does not reach it. */
+.form-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; }
+.recipe-form .delete { padding: 0.7rem 1.4rem; border-color: #8a2a1c; color: #8a2a1c; }
 .recipe-form .form-error { color: #8a2a1c; font-weight: 600; }
 .recipe-form .form-error:empty { display: none; }
+.recipe-form .form-ok { padding: 0.75rem 1rem; background: var(--dp-color-surface); border-left: 4px solid var(--dp-color-primary); border-radius: 12px 8px 14px 9px; color: var(--dp-color-primary); font-weight: 600; }
+.recipe-form .form-ok:empty { display: none; }
+/* The link box is its own optional step, set apart from the form below it. */
+.tag-picks { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: -0.5rem 0 1rem; }
+.recipe-form .tag-picks button[aria-pressed="true"] { border-color: var(--dp-color-primary); background: var(--dp-color-primary); color: var(--dp-color-surface); }
+.link-card { margin: 1.5rem 0 2.5rem; padding: 1.25rem 1.5rem; background: var(--dp-color-surface); border-radius: 34px 14px 40px 20px / 18px 30px 16px 36px; }
+.link-card h2, .recipe-form #type-it { margin: 0 0 0.5rem; font-size: 1.5rem; }
+.link-card label { margin-top: 0; }
+.form-page::before, .form-page::after { display: none; } /* No decoration near form fields. */
 
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
   button:active { transform: none; }
 }
 
-/* The backup control is a button for behaviour, but belongs with the header links visually. */
-.site-header .linkish { font: inherit; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+/* The backup is for the owner now and then, so it lives quietly below the list. */
+.site-footer { max-width: 860px; margin: 0 auto; padding: 0 2rem 3rem; box-sizing: border-box; font-size: var(--dp-typography-control); }
+.linkish { min-height: 44px; font: inherit; background: none; border: 0; padding: 0; color: var(--dp-color-ink-muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

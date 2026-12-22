@@ -169,7 +169,7 @@ it('rejects the second of two writers who opened the same version, and keeps the
 
   expect(second.status).toBe(409);
   const { error } = await second.json();
-  expect(error).toMatch(/someone else saved this recipe/i);
+  expect(error).toMatch(/saved again after you opened it/i);
   expect(error).not.toMatch(/reload/i); // Reloading would throw away what the second writer typed.
   // The whole point: the first writer's change is still there.
   expect((await (await read('two-phones')).json()).notes).toBe('the first writer won');
@@ -180,7 +180,7 @@ it('rejects an update carrying a stale or missing updatedAt and stores nothing',
 
   for (const updatedAt of ['2000-01-01T00:00:00Z', '', undefined, null, 'not a date', Date.parse(original.updatedAt)]) {
     const response = await update('stale-stamp', { ...original, updatedAt, notes: 'clobbered' });
-    expect([response.status, (await response.json()).error]).toEqual([409, expect.stringMatching(/someone else saved this recipe/i)]);
+    expect([response.status, (await response.json()).error]).toEqual([409, expect.stringMatching(/saved again after you opened it/i)]);
   }
 
   expect((await (await read('stale-stamp')).json()).notes).toBe('untouched');

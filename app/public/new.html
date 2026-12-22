@@ -4,23 +4,33 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>New recipe | Recipes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="site-header"><a href="/">← All Recipes</a></header>
-<main>
-<p data-requires-noauth>Log in to add or edit a recipe.</p>
-<form id="extract-form" class="recipe-form" data-requires-auth>
-  <label>Recipe URL <small>fetches the recipe into the form below — nothing is saved until you press Save</small>
-    <input name="url" type="url" placeholder="https://..." required></label>
+<header class="site-header"><a class="home" href="/">← Recipes</a></header>
+<main class="form-page">
+<h1 id="form-title">New recipe</h1>
+<p class="draft-offer" id="draft-offer" data-requires-auth hidden>This form has unsaved changes from earlier.
+  <button type="button" class="restore">Bring them back</button> <button type="button" class="discard">Discard them</button></p>
+<p data-requires-noauth>Log in at the top of the page to add or edit a recipe.</p>
+<form id="extract-form" class="recipe-form link-card" data-requires-auth>
+  <h2>Have a link? Paste it here</h2>
+  <!-- Text, not type=url: a copied "www.site.com/recipe" has no https:// and the browser would refuse it. -->
+  <label>Recipe link <small>fills in the form below for you to check. Nothing is saved until you press Save.</small>
+    <input name="url" type="text" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="www.example.com/recipe" required></label>
   <p class="form-error" id="extract-error" role="alert"></p>
   <button class="fetch">Fetch recipe</button>
 </form>
 <form id="recipe-form" class="recipe-form" data-requires-auth>
-  <h1 id="form-title">New recipe</h1>
+  <h2 id="type-it">Or type it in yourself</h2>
+  <p class="form-ok" id="fetched" role="status"></p>
   <label>Title <input name="title" required autofocus></label>
   <label>Description <textarea name="description" rows="2"></textarea></label>
-  <label>Tags <small>comma separated</small> <input name="tags" placeholder="Salads, Make-ahead"></label>
+  <label>Tags <small>comma separated, or tap one below</small> <input name="tags" placeholder="Salads, Make-ahead"></label>
+  <div class="tag-picks" id="tag-picks" role="group" aria-label="Existing tags"></div>
   <label>Servings <input name="servings"></label>
   <label>Prep time <input name="prepTime" placeholder="20 min"></label>
   <label>Cook time <input name="cookTime" placeholder="1 hr"></label>
@@ -43,8 +53,10 @@
   <label>Source name <input name="sourceName"></label>
 
   <p class="form-error" id="form-error" role="alert"></p>
-  <button class="save">Save recipe</button>
-  <button type="button" class="delete" id="delete" hidden>Delete recipe</button>
+  <div class="form-actions">
+    <button class="save">Save recipe</button>
+    <button type="button" class="delete" id="delete" hidden>Delete recipe</button>
+  </div>
 </form>
 </main>
 <script>
@@ -64,7 +76,7 @@ let loadedAt = '';
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
 
 const addRow = (listId, value = '') => {
-  const input = el('input', { value, className: 'row-input', enterKeyHint: 'next' });
+  const input = el('textarea', { value, className: 'row-input', rows: 1, enterKeyHint: 'next' });
   const row = el('li');
   row.append(
     input,
@@ -77,6 +89,17 @@ const addRow = (listId, value = '') => {
   return input;
 };
 
+// "Remove" alone does not say which row. Every add, move and removal renumbers the labels.
+const renumber = (listId, noun) => () =>
+  document.querySelectorAll('#' + listId + ' li').forEach((row, i) => {
+    const [box, up, down, remove] = row.children;
+    box.ariaLabel = `${noun} ${i + 1}`;
+    up.ariaLabel = `Move ${noun.toLowerCase()} ${i + 1} up`;
+    down.ariaLabel = `Move ${noun.toLowerCase()} ${i + 1} down`;
+    remove.ariaLabel = `Remove ${noun.toLowerCase()} ${i + 1}`;
+  });
+for (const [listId, noun] of [['ingredients', 'Ingredient'], ['steps', 'Step']]) new MutationObserver(renumber(listId, noun)).observe(document.getElementById(listId), { childList: true });
+
 const rows = (listId) => [...document.querySelectorAll('#' + listId + ' .row-input')].map((input) => input.value.trim()).filter(Boolean);
 
 for (const button of form.querySelectorAll('[data-add]')) button.onclick = () => addRow(button.dataset.add).focus();
@@ -84,30 +107,68 @@ for (const button of form.querySelectorAll('[data-add]')) button.onclick = () =>
 // Enter in a one-line field would submit the form, storing a half-finished recipe. In a row it moves
 // to the next one, adding it if needed; anywhere else it does nothing. Save is only the Save button.
 form.onkeydown = (event) => {
-  if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return;
+  const inRow = event.target.classList.contains('row-input');
+  if (event.key !== 'Enter' || event.isComposing || !(inRow || event.target.tagName === 'INPUT')) return;
   event.preventDefault();
-  const row = event.target.closest('.rows li');
-  if (row) (row.nextElementSibling?.querySelector('input') || addRow(row.parentElement.id)).focus();
+  const row = inRow && event.target.closest('li');
+  if (row) (row.nextElementSibling?.querySelector('.row-input') || addRow(row.parentElement.id)).focus();
 };
+
+// Rows grow to show all their text. CSS field-sizing does it where supported; this covers older
+// Safari. A hidden box measures 0, so it is measured again when it is next focused.
+const grow = (box) => {
+  if (CSS.supports('field-sizing', 'content') || !box.scrollHeight) return;
+  box.style.height = 'auto';
+  box.style.height = box.scrollHeight + 2 + 'px';
+};
+for (const type of ['input', 'focusin']) form.addEventListener(type, (event) => event.target.classList.contains('row-input') && grow(event.target));
 
 const fill = (recipe = {}) => {
   loadedAt = recipe.updatedAt || '';
   for (const field of form.elements) if (field.name && field.name in recipe) field.value = recipe[field.name];
   form.tags.value = (recipe.tags || []).join(', ');
+  markPicks();
   form.sourceUrl.value = (recipe.source || {}).url || '';
   form.sourceName.value = (recipe.source || {}).name || '';
   for (const listId of ['ingredients', 'steps']) {
     document.getElementById(listId).replaceChildren();
-    // Three blank rows on the end, so the form is usable without clicking Add first.
-    for (const value of [...(recipe[listId] || []), '', '', '']) addRow(listId, value);
+    // Blank rows on the end, so the form is usable without clicking Add first: three on an empty
+    // form, one under a filled one (Enter adds more).
+    const items = recipe[listId] || [];
+    for (const value of [...items, ...(items.length ? [''] : ['', '', ''])]) addRow(listId, value);
   }
+  form.querySelectorAll('.row-input').forEach(grow);
 };
+
+// "Salads" and "salads" are one tag: the first spelling typed is kept.
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const unique = (tags) => tags.filter((tag, i) => tags.findIndex((other) => same(other, tag)) === i);
+const typedTags = (text = form.tags.value) => text.split(',').map((tag) => tag.trim()).filter(Boolean);
+
+// Tags already in use, as buttons, so a writer picks "Salads" instead of typing a new near-copy.
+const picks = document.getElementById('tag-picks');
+const markPicks = () => {
+  for (const button of picks.children) button.ariaPressed = typedTags().some((tag) => same(tag, button.textContent));
+};
+fetch('/api/recipes').then((response) => response.json()).then((recipes) => {
+  picks.replaceChildren(...unique(recipes.flatMap((recipe) => recipe.tags || [])).sort((a, b) => a.localeCompare(b)).map((tag) => el('button', {
+    type: 'button',
+    textContent: tag,
+    onclick: () => {
+      const tags = typedTags();
+      form.tags.value = (tags.some((t) => same(t, tag)) ? tags.filter((t) => !same(t, tag)) : [...tags, tag]).join(', ');
+      markPicks();
+    },
+  })));
+  markPicks();
+}, () => {}); // Without them the box still takes typed tags.
+form.tags.addEventListener('input', markPicks);
 
 const read = () => {
   const data = new FormData(form);
   return {
     ...Object.fromEntries(data),
-    tags: data.get('tags').split(',').map((tag) => tag.trim()).filter(Boolean),
+    tags: unique(typedTags(data.get('tags'))),
     ingredients: rows('ingredients'),
     steps: rows('steps'),
     source: { url: data.get('sourceUrl'), name: data.get('sourceName') },
@@ -127,8 +188,31 @@ window.onbeforeunload = () => (hasUnsaved() ? true : undefined);
 // before now as out of date (auth.js reloads them when Back brings them back).
 const leave = (to) => {
   clean = snapshot();
+  sessionStorage.removeItem(draftKey);
   sessionStorage.setItem('recipes:saved', Date.now());
   location.assign(to);
+};
+
+// iPhone Safari can drop this page from memory and bring back only the title. So unsaved text is
+// kept in this tab's sessionStorage as the page goes, and offered back when the same form opens.
+const draftKey = 'recipes:draft:' + (editing || 'new');
+const offer = document.getElementById('draft-offer');
+// auth.js keeps the form on screen for a writer who is logged out but has a draft to get back.
+const hasDraft = () => Boolean(sessionStorage.getItem(draftKey));
+addEventListener('pagehide', () => {
+  if (hasUnsaved()) sessionStorage.setItem(draftKey, snapshot());
+  // Only once the draft has been offered and dealt with; an edit page that never loaded its recipe keeps it.
+  else if (offered && offer.hidden) sessionStorage.removeItem(draftKey);
+});
+let offered = false;
+const offerDraft = () => {
+  offered = true;
+  const draft = sessionStorage.getItem(draftKey);
+  if (!draft || draft === clean) return;
+  offer.hidden = false;
+  // The draft keeps the version stamp it was typed against, so the conflict check still holds.
+  offer.querySelector('.restore').onclick = () => ((offer.hidden = true), fill(JSON.parse(draft)));
+  offer.querySelector('.discard').onclick = () => ((offer.hidden = true), sessionStorage.removeItem(draftKey));
 };
 
 // Every request that needs the login. Gives back { body } on success, { error, status } otherwise;
@@ -143,7 +227,7 @@ const send = async (path, method, data, failure) => {
   const body = response && (await response.json().catch(() => null));
   if (response?.ok && body) return { body };
   if (response?.status === 401) return loginExpired(), { error: '' };
-  return { status: response?.status, error: body?.error || failure + (response ? ' The site had a problem. Try again in a minute.' : ' Check your connection and try again.') };
+  return { status: response?.status, slug: body?.slug, error: body?.error || failure + (response ? ' The site had a problem. Try again in a minute.' : ' Check your connection and try again.') };
 };
 
 form.onsubmit = async (event) => {
@@ -155,7 +239,7 @@ form.onsubmit = async (event) => {
   const save = form.querySelector('.save');
   save.disabled = form.inert = true;
 
-  const { body, error, status } = await send(url, editing ? 'PUT' : 'POST', read(), 'Could not save the recipe.');
+  const { body, error, status, slug } = await send(url, editing ? 'PUT' : 'POST', read(), 'Could not save the recipe.');
 
   // Straight to the saved recipe: the whole point of leaving GitHub Pages is seeing it at once.
   if (body) {
@@ -169,20 +253,24 @@ form.onsubmit = async (event) => {
   problem.textContent = error;
   // In a new tab, so the writer can copy across from this one.
   if (editing && status === 409) problem.append(' ', el('a', { href: location.href, target: '_blank', textContent: 'Open the latest version in a new tab' }));
+  if (!editing && status === 409 && slug) problem.append(' ', el('a', { href: '/recipes/' + encodeURIComponent(slug), target: '_blank', textContent: 'Open the existing recipe in a new tab' }));
 };
 
 // Paste a URL, get the recipe in the form above to check and correct. Extraction never saves:
 // the writer still presses Save, so a bad parse cannot become a stored recipe on its own.
 const extractForm = document.getElementById('extract-form');
 const extractProblem = document.getElementById('extract-error');
+const fetched = document.getElementById('fetched');
 
 extractForm.onsubmit = async (event) => {
   event.preventDefault();
-  extractProblem.textContent = '';
+  extractProblem.textContent = fetched.textContent = '';
   const fetchButton = extractForm.querySelector('.fetch');
   fetchButton.disabled = true;
 
-  const { body, error } = await send('/api/extract', 'POST', { url: extractForm.elements.url.value }, 'Could not fetch that recipe.');
+  const typed = extractForm.elements.url.value.trim();
+  const link = /^https?:\/\//i.test(typed) ? typed : 'https://' + typed;
+  const { body, error } = await send('/api/extract', 'POST', { url: link }, 'Could not fetch that recipe.');
 
   fetchButton.disabled = false;
   if (!body) return (extractProblem.textContent = error);
@@ -192,7 +280,10 @@ extractForm.onsubmit = async (event) => {
   const filled = [...form.elements].some((field) => field.value && field !== notes);
   if (filled && !confirm('Replace what is already in the form with the fetched recipe? Your notes will stay.')) return;
   fill({ ...body, notes: notes.value || body.notes });
-  form.elements.title.focus();
+  // Say what happened, and bring the result into view: on a phone the form is a long scroll below.
+  fetched.textContent = 'Fetched. Check each part below, then press Save at the bottom. Nothing is saved yet.';
+  fetched.scrollIntoView({ block: 'start' });
+  form.elements.title.focus({ preventScroll: true });
 };
 
 // confirm() is the confirmation. A native modal is unmissable on a phone and needs no markup.
@@ -205,6 +296,7 @@ document.getElementById('delete').onclick = async () => {
 
 if (!editing) fill();
 clean = snapshot();
+if (!editing) offerDraft();
 if (editing) {
   document.title = 'Edit recipe | Recipes';
   document.getElementById('form-title').textContent = 'Edit recipe';
@@ -214,13 +306,14 @@ if (editing) {
       fill(recipe);
       clean = snapshot();
       document.getElementById('delete').hidden = false;
+      offerDraft();
     })
     .catch(() => {
       problem.textContent = 'That recipe could not be loaded, so there is nothing to edit yet.';
       form.querySelector('.save').disabled = true;
     });
   // Extraction fills a blank form. Offering it here would overwrite the recipe being edited.
-  extractForm.hidden = true;
+  extractForm.hidden = document.getElementById('type-it').hidden = true;
 }
 </script>
 <script src="auth.js"></script>

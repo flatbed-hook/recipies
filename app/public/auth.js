@@ -7,16 +7,30 @@ const KEY = 'recipes:token';
 const authToken = () => localStorage.getItem(KEY);
 
 // Anything marked data-requires-auth is hidden by CSS until body has .logged-in.
+// A visitor sees one small "Log in" button, not a password box; it opens the box. The box opens by
+// itself on the add page and when a login runs out in the middle of an edit (showControls).
 const render = (loggedIn, showControls = loggedIn) => {
   document.body.classList.toggle('logged-in', showControls);
   notice.textContent = '';
+  nav.classList.remove('open');
   nav.innerHTML = loggedIn
     ? '<button type="button">Log out</button>'
-    : // Password managers save and refill a login only with a username beside it, so there is a fixed, unseen one.
-      '<form><input name="username" autocomplete="username" value="recipes" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%)">' +
+    : '<button type="button" class="login-open" aria-expanded="false">Log in</button>' +
+      // Password managers save and refill a login only with a username beside it, so there is a fixed, unseen one.
+      '<form hidden><input name="username" autocomplete="username" value="recipes" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%)">' +
       '<input type="password" name="password" autocomplete="current-password" placeholder="Password" required><button>Log in</button></form>';
-  if (loggedIn) nav.firstChild.onclick = () => (localStorage.removeItem(KEY), render(false));
-  else nav.firstChild.onsubmit = logIn;
+  if (loggedIn) return (nav.firstChild.onclick = () => (localStorage.removeItem(KEY), render(false)));
+  nav.lastChild.onsubmit = logIn;
+  nav.firstChild.onclick = () => openLogin().focus();
+  if (showControls || location.pathname === '/new') openLogin();
+};
+
+// Swaps the button for the box, so only one "Log in" is ever on screen. Gives back the password field.
+const openLogin = () => {
+  nav.querySelector('.login-open')?.remove();
+  nav.classList.add('open');
+  nav.lastChild.hidden = false;
+  return nav.querySelector('[type=password]');
 };
 
 const logIn = async (event) => {
@@ -60,12 +74,13 @@ notice.role = 'alert';
 // Render from the stored token at once, so a returning writer sees no login-form flash, then let
 // the server confirm it — the password may have been rotated since. Downgrade only on its 401: a server
 // error or a lost connection says nothing about the token.
-render(Boolean(authToken()));
+// A page with a kept draft (new.html) stays visible, with the login box open, so the text can be saved.
+render(Boolean(authToken()), Boolean(authToken()) || (typeof hasDraft === 'function' && hasDraft()));
 if (authToken())
   fetch('/api/session', { headers: { Authorization: `Bearer ${authToken()}` } }).then((response) => {
     if (response.status !== 401) return;
     localStorage.removeItem(KEY);
-    render(false);
+    render(false, typeof hasDraft === 'function' && hasDraft());
   }, () => {});
 
 // Back can restore a page from memory exactly as it was left. If something was saved in this tab
@@ -76,5 +91,6 @@ addEventListener('pageshow', (event) => {
   if (!event.persisted) return;
   const unsaved = typeof hasUnsaved === 'function' && hasUnsaved();
   if (!unsaved && Number(sessionStorage.getItem('recipes:saved')) > openedAt) return location.reload();
-  if (Boolean(authToken()) !== document.body.classList.contains('logged-in')) render(Boolean(authToken()));
+  // A form holding unsaved text stays on screen, with the login box open above it.
+  if (Boolean(authToken()) !== document.body.classList.contains('logged-in')) render(Boolean(authToken()), Boolean(authToken()) || unsaved);
 });

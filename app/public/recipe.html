@@ -4,10 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Recipes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="site-header"><a href="/">← All Recipes</a> <a id="edit-link" data-requires-auth>Edit</a></header>
+<header class="site-header"><a class="home" href="/">← Recipes</a><a id="edit-link" class="outline" data-requires-auth>Edit</a></header>
 <main id="recipe"></main>
 <script>
 const main = document.getElementById('recipe');
@@ -30,7 +33,9 @@ document.getElementById('edit-link').href = '/new?edit=' + slug;
 
 const notFound = (message) => {
   document.title = 'Not found | Recipes';
-  main.append(el('h1', 'Recipe not found'), el('p', message));
+  const back = el('a', 'See all recipes');
+  back.href = '/';
+  main.append(el('h1', 'Recipe not found'), el('p', message), back);
 };
 
 fetch('/api/recipes/' + slug).then(async (response) => {
@@ -42,13 +47,21 @@ fetch('/api/recipes/' + slug).then(async (response) => {
   if (recipe.description) main.append(el('p', recipe.description, 'description'));
   if (recipe.image) {
     const img = el('img', '', 'recipe-image');
+    img.onerror = () => img.remove(); // Photos live on other sites, so some links will die.
     img.src = recipe.image;
     img.alt = recipe.title;
     main.append(img);
   }
 
+  const tags = el('span', '', 'tag-links');
+  tags.append(...(recipe.tags || []).map((tag) => {
+    const a = el('a', tag);
+    a.href = '/?' + new URLSearchParams({ tag });
+    return a;
+  }));
+
   const meta = [
-    ['Tags', (recipe.tags || []).join(', ')],
+    ['Tags', tags.hasChildNodes() && tags],
     ['Servings', recipe.servings],
     ['Prep time', recipe.prepTime],
     ['Cook time', recipe.cookTime],
@@ -57,7 +70,7 @@ fetch('/api/recipes/' + slug).then(async (response) => {
     const ul = el('ul', '', 'meta');
     ul.append(...meta.map(([label, value]) => {
       const li = el('li');
-      li.append(el('strong', label + ':'), ' ' + value);
+      li.append(el('strong', label + ':'), ' ', value);
       return li;
     }));
     main.append(ul);
@@ -65,12 +78,13 @@ fetch('/api/recipes/' + slug).then(async (response) => {
 
   if (recipe.ingredients && recipe.ingredients.length) main.append(el('h2', 'Ingredients'), list('ul', recipe.ingredients, 'ingredients'));
   if (recipe.steps && recipe.steps.length) main.append(el('h2', 'Instructions'), list('ol', recipe.steps, 'steps'));
-  if (recipe.notes) main.append(el('h2', 'Notes'), el('p', recipe.notes));
-  if (recipe.source && recipe.source.url) {
-    const link = el('a', recipe.source.name || recipe.source.url);
-    link.href = recipe.source.url;
+  if (recipe.notes) main.append(el('h2', 'Notes'), el('p', recipe.notes, 'notes'));
+  const { url, name } = recipe.source || {};
+  if (url || name) {
+    const credit = el(url ? 'a' : 'span', name || url);
+    if (url) credit.href = url;
     const footer = el('footer', 'Source: ', 'source');
-    footer.append(link);
+    footer.append(credit);
     main.append(footer);
   }
 }).catch(() => notFound('That recipe could not be loaded. Check your connection and try again.'));

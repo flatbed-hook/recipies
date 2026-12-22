@@ -4,29 +4,37 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Recipes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="site-header"><a href="/">Recipes</a> <a href="/new" data-requires-auth>+ Add recipe</a> <button type="button" id="backup" class="linkish" data-requires-auth>Download backup</button></header>
+<header class="site-header"><a class="home" href="/">Recipes</a><a class="add" href="/new" data-requires-auth>+ Add recipe</a></header>
 <main>
-<h1>Recipes</h1>
+<h1>All recipes</h1>
 <div class="filters">
 <input type="search" id="search" placeholder="Search titles, ingredients, tags" aria-label="Search recipes">
+<button type="button" id="clear" hidden>Clear</button>
 <span id="tags"></span>
-<button type="button" id="clear">Clear</button>
 </div>
 <ul class="recipe-list" id="recipe-list"></ul>
 <p class="empty" id="empty" role="status" hidden>Nothing matches that. Try a different word, or clear the search.</p>
 </main>
+<footer class="site-footer" data-requires-auth><button type="button" id="backup" class="linkish">Download a backup of every recipe</button></footer>
 <script type="module">
 import { filterRecipes } from './search.js';
 
 const search = document.getElementById('search');
 const tagBar = document.getElementById('tags');
 const list = document.getElementById('recipe-list');
+const clear = document.getElementById('clear');
 const empty = document.getElementById('empty');
 let recipes = [];
-let activeTag = '';
+// The address holds the search and the tag, so reload, Back and a shared link all keep them.
+const params = new URLSearchParams(location.search);
+let activeTag = params.get('tag') || '';
+search.value = params.get('q') || '';
 let loaded = false; // Before the fetch settles there is nothing to say; after it, always say something.
 
 const render = () => {
@@ -37,19 +45,29 @@ const render = () => {
     a.textContent = recipe.title;
     const li = document.createElement('li');
     li.append(a);
+    const label = recipe.tags?.find((tag) => tag !== 'Other'); // "Other" tells the reader nothing here.
+    if (label) li.append(Object.assign(document.createElement('span'), { className: 'cat', textContent: label }));
+    // Decorative beside the title, so the alt is empty.
+    if (recipe.image) li.append(Object.assign(document.createElement('img'), { loading: 'lazy', alt: '', onerror: (event) => event.target.remove(), src: recipe.image }));
     return li;
   }));
+  clear.hidden = !search.value && !activeTag;
   empty.hidden = !loaded || shown.length > 0;
   for (const button of tagBar.children) {
-    const on = button.dataset.tag === activeTag;
+    const on = button.dataset.tag.toLowerCase() === activeTag.toLowerCase();
     button.classList.toggle('active', on);
     button.setAttribute('aria-pressed', on); // The colour alone does not reach a screen reader.
   }
+  // Replaced, not pushed, so Back leaves the list instead of undoing keystrokes. Last on purpose:
+  // Safari throws after about 100 of these in a few seconds, and the list is already right by then.
+  const state = new URLSearchParams(Object.entries({ q: search.value.trim(), tag: activeTag }).filter(([, value]) => value));
+  const qs = String(state); // Not state.size: Safari before 17 lacks it.
+  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
 };
 
 // 16 recipes filter in well under a frame, so this runs straight off the keystroke. No debounce.
 search.oninput = render;
-document.getElementById('clear').onclick = () => {
+clear.onclick = () => {
   search.value = '';
   activeTag = '';
   render();
@@ -58,7 +76,7 @@ document.getElementById('clear').onclick = () => {
 fetch('/api/recipes').then((r) => r.json()).then((data) => {
   recipes = data;
   loaded = true;
-  tagBar.append(...[...new Set(recipes.flatMap((recipe) => recipe.tags || []))].sort().map((tag) => {
+  tagBar.append(...[...new Map(recipes.flatMap((recipe) => recipe.tags || []).reverse().map((tag) => [tag.toLowerCase(), tag])).values()].sort((a, b) => a.localeCompare(b)).map((tag) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = tag;

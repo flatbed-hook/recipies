@@ -110,7 +110,7 @@ it('reports a duplicate slug instead of overwriting the existing recipe', async 
   const response = await create(complete({ title: 'Potato Kugel', notes: 'the impostor' }));
 
   expect(response.status).toBe(409);
-  expect((await response.json()).error).toMatch(/already exists/i);
+  expect(await response.json()).toMatchObject({ error: expect.stringMatching(/already exists/i), slug: 'potato-kugel' });
   expect((await (await read('potato-kugel')).json()).notes).toBe('the original');
 });
 
