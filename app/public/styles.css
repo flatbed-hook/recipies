@@ -260,6 +260,13 @@ body.logged-in [data-requires-noauth] { display: none !important; }
 .recipe-form .delete { padding: 0.7rem 1.4rem; margin-left: 0.5rem; border-color: #8a2a1c; color: #8a2a1c; }
 .recipe-form .form-error { color: #8a2a1c; font-weight: 600; }
 .recipe-form .form-error:empty { display: none; }
+.recipe-form .form-ok { padding: 0.75rem 1rem; background: var(--dp-color-surface); border-left: 4px solid var(--dp-color-primary); border-radius: 12px 8px 14px 9px; color: var(--dp-color-primary); font-weight: 600; }
+.recipe-form .form-ok:empty { display: none; }
+/* The link box is its own optional step, set apart from the form below it. */
+.link-card { margin: 1.5rem 0 2.5rem; padding: 1.25rem 1.5rem; background: var(--dp-color-surface); border-radius: 34px 14px 40px 20px / 18px 30px 16px 36px; }
+.link-card h2, .recipe-form #type-it { margin: 0 0 0.5rem; font-size: 1.5rem; }
+.link-card label { margin-top: 0; }
+.form-page::before, .form-page::after { display: none; } /* No decoration near form fields. */
 
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }

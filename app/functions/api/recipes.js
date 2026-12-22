@@ -76,7 +76,8 @@ export const onRequestPost = async (context) => {
       .run();
   } catch (error) {
     if (!/UNIQUE|constraint/i.test(error.message)) throw error;
-    return Response.json({ error: `A recipe already exists at "${recipe.slug}". Give this one a different title.` }, { status: 409 });
+    // The slug lets the form link to the recipe that is already there.
+    return Response.json({ error: `A recipe already exists at "${recipe.slug}". Give this one a different title.`, slug: recipe.slug }, { status: 409 });
   }
 
   return Response.json(recipe, { status: 201 });

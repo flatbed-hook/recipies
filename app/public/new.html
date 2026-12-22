@@ -8,16 +8,20 @@
 </head>
 <body>
 <header class="site-header"><a class="home" href="/">← Recipes</a></header>
-<main>
-<p data-requires-noauth>Log in to add or edit a recipe.</p>
-<form id="extract-form" class="recipe-form" data-requires-auth>
-  <label>Recipe URL <small>fetches the recipe into the form below — nothing is saved until you press Save</small>
-    <input name="url" type="url" placeholder="https://..." required></label>
+<main class="form-page">
+<h1 id="form-title">New recipe</h1>
+<p data-requires-noauth>Log in at the top of the page to add or edit a recipe.</p>
+<form id="extract-form" class="recipe-form link-card" data-requires-auth>
+  <h2>Have a link? Paste it here</h2>
+  <!-- Text, not type=url: a copied "www.site.com/recipe" has no https:// and the browser would refuse it. -->
+  <label>Recipe link <small>fills in the form below for you to check. Nothing is saved until you press Save.</small>
+    <input name="url" type="text" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="www.example.com/recipe" required></label>
   <p class="form-error" id="extract-error" role="alert"></p>
   <button class="fetch">Fetch recipe</button>
 </form>
 <form id="recipe-form" class="recipe-form" data-requires-auth>
-  <h1 id="form-title">New recipe</h1>
+  <h2 id="type-it">Or type it in yourself</h2>
+  <p class="form-ok" id="fetched" role="status"></p>
   <label>Title <input name="title" required autofocus></label>
   <label>Description <textarea name="description" rows="2"></textarea></label>
   <label>Tags <small>comma separated</small> <input name="tags" placeholder="Salads, Make-ahead"></label>
@@ -154,7 +158,7 @@ const send = async (path, method, data, failure) => {
   const body = response && (await response.json().catch(() => null));
   if (response?.ok && body) return { body };
   if (response?.status === 401) return loginExpired(), { error: '' };
-  return { status: response?.status, error: body?.error || failure + (response ? ' The site had a problem. Try again in a minute.' : ' Check your connection and try again.') };
+  return { status: response?.status, slug: body?.slug, error: body?.error || failure + (response ? ' The site had a problem. Try again in a minute.' : ' Check your connection and try again.') };
 };
 
 form.onsubmit = async (event) => {
@@ -166,7 +170,7 @@ form.onsubmit = async (event) => {
   const save = form.querySelector('.save');
   save.disabled = form.inert = true;
 
-  const { body, error, status } = await send(url, editing ? 'PUT' : 'POST', read(), 'Could not save the recipe.');
+  const { body, error, status, slug } = await send(url, editing ? 'PUT' : 'POST', read(), 'Could not save the recipe.');
 
   // Straight to the saved recipe: the whole point of leaving GitHub Pages is seeing it at once.
   if (body) {
@@ -180,20 +184,24 @@ form.onsubmit = async (event) => {
   problem.textContent = error;
   // In a new tab, so the writer can copy across from this one.
   if (editing && status === 409) problem.append(' ', el('a', { href: location.href, target: '_blank', textContent: 'Open the latest version in a new tab' }));
+  if (!editing && status === 409 && slug) problem.append(' ', el('a', { href: '/recipes/' + encodeURIComponent(slug), target: '_blank', textContent: 'Open the existing recipe in a new tab' }));
 };
 
 // Paste a URL, get the recipe in the form above to check and correct. Extraction never saves:
 // the writer still presses Save, so a bad parse cannot become a stored recipe on its own.
 const extractForm = document.getElementById('extract-form');
 const extractProblem = document.getElementById('extract-error');
+const fetched = document.getElementById('fetched');
 
 extractForm.onsubmit = async (event) => {
   event.preventDefault();
-  extractProblem.textContent = '';
+  extractProblem.textContent = fetched.textContent = '';
   const fetchButton = extractForm.querySelector('.fetch');
   fetchButton.disabled = true;
 
-  const { body, error } = await send('/api/extract', 'POST', { url: extractForm.elements.url.value }, 'Could not fetch that recipe.');
+  const typed = extractForm.elements.url.value.trim();
+  const link = /^https?:\/\//i.test(typed) ? typed : 'https://' + typed;
+  const { body, error } = await send('/api/extract', 'POST', { url: link }, 'Could not fetch that recipe.');
 
   fetchButton.disabled = false;
   if (!body) return (extractProblem.textContent = error);
@@ -203,7 +211,10 @@ extractForm.onsubmit = async (event) => {
   const filled = [...form.elements].some((field) => field.value && field !== notes);
   if (filled && !confirm('Replace what is already in the form with the fetched recipe? Your notes will stay.')) return;
   fill({ ...body, notes: notes.value || body.notes });
-  form.elements.title.focus();
+  // Say what happened, and bring the result into view: on a phone the form is a long scroll below.
+  fetched.textContent = 'Fetched. Check each part below, then press Save at the bottom. Nothing is saved yet.';
+  fetched.scrollIntoView({ block: 'start' });
+  form.elements.title.focus({ preventScroll: true });
 };
 
 // confirm() is the confirmation. A native modal is unmissable on a phone and needs no markup.
@@ -231,7 +242,7 @@ if (editing) {
       form.querySelector('.save').disabled = true;
     });
   // Extraction fills a blank form. Offering it here would overwrite the recipe being edited.
-  extractForm.hidden = true;
+  extractForm.hidden = document.getElementById('type-it').hidden = true;
 }
 </script>
 <script src="auth.js"></script>
