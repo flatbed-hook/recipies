@@ -201,9 +201,12 @@ const offer = document.getElementById('draft-offer');
 const hasDraft = () => Boolean(sessionStorage.getItem(draftKey));
 addEventListener('pagehide', () => {
   if (hasUnsaved()) sessionStorage.setItem(draftKey, snapshot());
-  else if (offer.hidden) sessionStorage.removeItem(draftKey); // Not while it is still on offer.
+  // Only once the draft has been offered and dealt with; an edit page that never loaded its recipe keeps it.
+  else if (offered && offer.hidden) sessionStorage.removeItem(draftKey);
 });
+let offered = false;
 const offerDraft = () => {
+  offered = true;
   const draft = sessionStorage.getItem(draftKey);
   if (!draft || draft === clean) return;
   offer.hidden = false;

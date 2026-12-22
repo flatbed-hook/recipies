@@ -13,6 +13,6 @@ export const filterRecipes = (recipes, query = '', activeTag = '') => {
   const words = fold(query).split(/[\s,\p{Pd}]+/u).filter(Boolean);
   return recipes.filter((recipe) => {
     const text = fold([recipe.title, ...(recipe.ingredients || []), ...(recipe.tags || [])].join('\n'));
-    return (!activeTag || (recipe.tags || []).includes(activeTag)) && words.every((word) => text.includes(word));
+    return (!activeTag || (recipe.tags || []).some((tag) => tag.toLowerCase() === activeTag.toLowerCase())) && words.every((word) => text.includes(word));
   });
 };

@@ -87,3 +87,8 @@ it('survives the real punctuation in the data', () => {
   expect(titles('&')).toEqual(['Lemon-Garlic Chicken Pitas with Feta Tzatziki & Roasted Bell Peppers']);
   expect(titles('¼').length).toBeGreaterThan(0);
 });
+
+it('a tag matches whatever its capitals', () => {
+  const list = [{ title: 'A', tags: ['Salads'] }, { title: 'B', tags: ['salads'] }, { title: 'C', tags: ['Soups'] }];
+  expect(filterRecipes(list, '', 'SALADS').map((r) => r.title)).toEqual(['A', 'B']);
+});

@@ -54,14 +54,15 @@ const render = () => {
   clear.hidden = !search.value && !activeTag;
   empty.hidden = !loaded || shown.length > 0;
   for (const button of tagBar.children) {
-    const on = button.dataset.tag === activeTag;
+    const on = button.dataset.tag.toLowerCase() === activeTag.toLowerCase();
     button.classList.toggle('active', on);
     button.setAttribute('aria-pressed', on); // The colour alone does not reach a screen reader.
   }
   // Replaced, not pushed, so Back leaves the list instead of undoing keystrokes. Last on purpose:
   // Safari throws after about 100 of these in a few seconds, and the list is already right by then.
   const state = new URLSearchParams(Object.entries({ q: search.value.trim(), tag: activeTag }).filter(([, value]) => value));
-  history.replaceState(null, '', location.pathname + (state.size ? '?' + state : ''));
+  const qs = String(state); // Not state.size: Safari before 17 lacks it.
+  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
 };
 
 // 16 recipes filter in well under a frame, so this runs straight off the keystroke. No debounce.
@@ -75,7 +76,7 @@ clear.onclick = () => {
 fetch('/api/recipes').then((r) => r.json()).then((data) => {
   recipes = data;
   loaded = true;
-  tagBar.append(...[...new Set(recipes.flatMap((recipe) => recipe.tags || []))].sort((a, b) => a.localeCompare(b)).map((tag) => {
+  tagBar.append(...[...new Map(recipes.flatMap((recipe) => recipe.tags || []).reverse().map((tag) => [tag.toLowerCase(), tag])).values()].sort((a, b) => a.localeCompare(b)).map((tag) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = tag;

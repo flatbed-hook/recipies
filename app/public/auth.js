@@ -80,7 +80,7 @@ if (authToken())
   fetch('/api/session', { headers: { Authorization: `Bearer ${authToken()}` } }).then((response) => {
     if (response.status !== 401) return;
     localStorage.removeItem(KEY);
-    render(false);
+    render(false, typeof hasDraft === 'function' && hasDraft());
   }, () => {});
 
 // Back can restore a page from memory exactly as it was left. If something was saved in this tab
