@@ -224,8 +224,8 @@ input, textarea { font: inherit; color: var(--dp-color-ink); background: var(--d
 /* Login gate: edit controls exist in the markup only for writers. The server enforces it. */
 .site-header .auth { display: flex; }
 /* Open, the box takes the rest of the line, or a line of its own on a phone. */
-.site-header .auth.open { flex: 1 1 17rem; max-width: 26rem; }
-.site-header .auth form { display: flex; flex: 1; gap: 0.5rem; }
+.site-header .auth.open { flex: 1 1 17rem; min-width: 0; max-width: 26rem; }
+.site-header .auth form { display: flex; flex: 1; min-width: 0; gap: 0.5rem; } /* min-width: lets the field shrink at 320px in WebKit */
 .site-header .auth input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem; font-size: var(--dp-typography-body); }
 .site-header .auth-error { flex-basis: 100%; max-width: none; margin: 0; color: #8a2a1c; font-weight: 600; }
 .site-header .auth-error:empty { display: none; }
