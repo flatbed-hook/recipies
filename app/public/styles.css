@@ -41,15 +41,26 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 3px;
 }
 .site-header {
-  padding: 1rem 2rem;
+  /* Flex, not floats: whatever wraps stays inside the header, where <main> cannot cover it. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 2rem;
   background: var(--dp-color-surface);
   border-bottom: var(--dp-border-hairline) solid var(--dp-color-surface-muted);
   border-radius: 0 0 46px 18px / 0 0 22px 12px;
   font-size: var(--dp-typography-control);
-  display: flow-root; /* Contain the floated login box. When it wraps on a phone, <main> covers whatever sticks out. */
 }
 .site-header a { color: var(--dp-color-ink); text-decoration: none; font-weight: 600; }
 .site-header a:hover { color: var(--dp-color-primary); text-decoration: underline; }
+.site-header a, .site-header button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; }
+.site-header .home { margin-right: auto; font-family: var(--dp-typography-display); font-size: 1.2rem; }
+/* "+ Add recipe" is the one filled control; Edit, Log in and Log out are outlined. */
+.site-header .add, .site-header .outline, .site-header .auth button { padding: 0 1rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
+.site-header .outline:hover, .site-header .auth button:hover { background: var(--dp-color-surface-muted); color: var(--dp-color-ink); text-decoration: none; }
+.site-header .add, .site-header .auth form button { border-color: var(--dp-color-primary); background: var(--dp-color-primary); color: var(--dp-color-surface); }
+.site-header .add:hover, .site-header .auth form button:hover { background: #4a5a3f; color: var(--dp-color-surface); text-decoration: none; }
 main { position: relative; isolation: isolate; max-width: 860px; margin: 0 auto; padding: 3rem 2rem 4rem; }
 
 /* Opening: serif statement beside a loose group of flat forms. Decorative only. */
@@ -176,7 +187,8 @@ p { max-width: 64ch; }
   main::before, main::after { display: none; }
   main > h1, main > .description, main > .filters { max-width: none; }
   main > .recipe-image { max-width: 100%; }
-  .site-header { padding: 1rem 16px; }
+  .site-header { padding: 0.5rem 16px; }
+  .site-footer { padding: 0 16px 2rem; }
   .meta { grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem 1.25rem; }
   .ingredients { padding: 1.25rem 1.25rem 1.25rem 2.5rem; }
   .steps { padding: 0.5rem 1.25rem; }
@@ -207,12 +219,12 @@ input, textarea { font: inherit; color: var(--dp-color-ink); background: var(--d
 
 
 /* Login gate: edit controls exist in the markup only for writers. The server enforces it. */
-.site-header .auth { float: right; font-size: var(--dp-typography-control); }
-.site-header .auth form { display: flex; gap: 0.4rem; }
-.site-header .auth input { padding: 0.25rem 0.6rem; }
-.site-header .auth button { padding: 0.25rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
-.site-header .auth button:hover { background: var(--dp-color-surface-muted); }
-.site-header .auth-error { clear: both; max-width: none; margin: 0; padding-top: 0.5rem; color: #8a2a1c; font-weight: 600; }
+.site-header .auth { display: flex; }
+/* Open, the box takes the rest of the line, or a line of its own on a phone. */
+.site-header .auth.open { flex: 1 1 17rem; max-width: 26rem; }
+.site-header .auth form { display: flex; flex: 1; gap: 0.5rem; }
+.site-header .auth input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem; font-size: var(--dp-typography-body); }
+.site-header .auth-error { flex-basis: 100%; max-width: none; margin: 0; color: #8a2a1c; font-weight: 600; }
 .site-header .auth-error:empty { display: none; }
 body:not(.logged-in) [data-requires-auth] { display: none !important; }
 body.logged-in [data-requires-noauth] { display: none !important; }
@@ -254,5 +266,6 @@ body.logged-in [data-requires-noauth] { display: none !important; }
   button:active { transform: none; }
 }
 
-/* The backup control is a button for behaviour, but belongs with the header links visually. */
-.site-header .linkish { font: inherit; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+/* The backup is for the owner now and then, so it lives quietly below the list. */
+.site-footer { max-width: 860px; margin: 0 auto; padding: 0 2rem 3rem; box-sizing: border-box; font-size: var(--dp-typography-control); }
+.linkish { min-height: 44px; font: inherit; background: none; border: 0; padding: 0; color: var(--dp-color-ink-muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

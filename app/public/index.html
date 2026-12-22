@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="site-header"><a href="/">Recipes</a> <a href="/new" data-requires-auth>+ Add recipe</a> <button type="button" id="backup" class="linkish" data-requires-auth>Download backup</button></header>
+<header class="site-header"><a class="home" href="/">Recipes</a><a class="add" href="/new" data-requires-auth>+ Add recipe</a></header>
 <main>
 <h1>All recipes</h1>
 <div class="filters">
@@ -18,6 +18,7 @@
 <ul class="recipe-list" id="recipe-list"></ul>
 <p class="empty" id="empty" role="status" hidden>Nothing matches that. Try a different word, or clear the search.</p>
 </main>
+<footer class="site-footer" data-requires-auth><button type="button" id="backup" class="linkish">Download a backup of every recipe</button></footer>
 <script type="module">
 import { filterRecipes } from './search.js';
 

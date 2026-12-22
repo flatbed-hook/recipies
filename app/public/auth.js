@@ -7,16 +7,30 @@ const KEY = 'recipes:token';
 const authToken = () => localStorage.getItem(KEY);
 
 // Anything marked data-requires-auth is hidden by CSS until body has .logged-in.
+// A visitor sees one small "Log in" button, not a password box; it opens the box. The box opens by
+// itself on the add page and when a login runs out in the middle of an edit (showControls).
 const render = (loggedIn, showControls = loggedIn) => {
   document.body.classList.toggle('logged-in', showControls);
   notice.textContent = '';
+  nav.classList.remove('open');
   nav.innerHTML = loggedIn
     ? '<button type="button">Log out</button>'
-    : // Password managers save and refill a login only with a username beside it, so there is a fixed, unseen one.
-      '<form><input name="username" autocomplete="username" value="recipes" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%)">' +
+    : '<button type="button" class="login-open" aria-expanded="false">Log in</button>' +
+      // Password managers save and refill a login only with a username beside it, so there is a fixed, unseen one.
+      '<form hidden><input name="username" autocomplete="username" value="recipes" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%)">' +
       '<input type="password" name="password" autocomplete="current-password" placeholder="Password" required><button>Log in</button></form>';
-  if (loggedIn) nav.firstChild.onclick = () => (localStorage.removeItem(KEY), render(false));
-  else nav.firstChild.onsubmit = logIn;
+  if (loggedIn) return (nav.firstChild.onclick = () => (localStorage.removeItem(KEY), render(false)));
+  nav.lastChild.onsubmit = logIn;
+  nav.firstChild.onclick = () => openLogin().focus();
+  if (showControls || location.pathname === '/new') openLogin();
+};
+
+// Swaps the button for the box, so only one "Log in" is ever on screen. Gives back the password field.
+const openLogin = () => {
+  nav.querySelector('.login-open')?.remove();
+  nav.classList.add('open');
+  nav.lastChild.hidden = false;
+  return nav.querySelector('[type=password]');
 };
 
 const logIn = async (event) => {
