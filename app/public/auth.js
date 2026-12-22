@@ -7,38 +7,74 @@ const KEY = 'recipes:token';
 const authToken = () => localStorage.getItem(KEY);
 
 // Anything marked data-requires-auth is hidden by CSS until body has .logged-in.
-const render = (loggedIn) => {
-  document.body.classList.toggle('logged-in', loggedIn);
+const render = (loggedIn, showControls = loggedIn) => {
+  document.body.classList.toggle('logged-in', showControls);
+  notice.textContent = '';
   nav.innerHTML = loggedIn
     ? '<button type="button">Log out</button>'
-    : '<form><input type="password" name="password" placeholder="Password" required><button>Log in</button></form>';
+    : // Password managers save and refill a login only with a username beside it, so there is a fixed, unseen one.
+      '<form><input name="username" autocomplete="username" value="recipes" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%)">' +
+      '<input type="password" name="password" autocomplete="current-password" placeholder="Password" required><button>Log in</button></form>';
   if (loggedIn) nav.firstChild.onclick = () => (localStorage.removeItem(KEY), render(false));
   else nav.firstChild.onsubmit = logIn;
 };
 
 const logIn = async (event) => {
   event.preventDefault();
+  const field = event.target.password;
+  notice.textContent = '';
   // The JSON content type is deliberate: it makes this a preflighted request rather than a CORS
   // simple request, so another origin cannot fire password guesses at it without a preflight.
   const response = await fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: event.target.password.value }),
-  });
-  if (!response.ok) return alert('Wrong password');
-  localStorage.setItem(KEY, (await response.json()).token);
-  render(true);
+    body: JSON.stringify({ password: field.value }),
+  }).catch(() => null);
+  const body = response ? await response.json().catch(() => ({})) : {};
+  if (response?.ok && body.token) {
+    localStorage.setItem(KEY, body.token);
+    return render(true);
+  }
+  // Only the server can say the password is wrong. An error page is not an answer about it.
+  notice.textContent = body.error || (response ? 'Login is not working right now. Try again in a minute.' : 'Could not reach the site. Check your connection and try again.');
+  field.focus();
+  field.select();
+};
+
+// The server refused the token in the middle of something (the password was changed). The form
+// stays on screen with its text; only the login box comes back.
+const loginExpired = () => {
+  localStorage.removeItem(KEY);
+  render(false, true);
+  notice.textContent = 'You were logged out, so that did not go through. Log in again here. What you typed is still on this page.';
+  scrollTo(0, 0);
+  nav.querySelector('[type=password]').focus();
 };
 
 const nav = document.querySelector('.site-header').appendChild(document.createElement('span'));
 nav.className = 'auth';
+const notice = document.querySelector('.site-header').appendChild(document.createElement('p'));
+notice.className = 'auth-error';
+notice.role = 'alert';
 
 // Render from the stored token at once, so a returning writer sees no login-form flash, then let
-// the server confirm it — the password may have been rotated since. Downgrade if it says no.
+// the server confirm it — the password may have been rotated since. Downgrade only on its 401: a server
+// error or a lost connection says nothing about the token.
 render(Boolean(authToken()));
 if (authToken())
   fetch('/api/session', { headers: { Authorization: `Bearer ${authToken()}` } }).then((response) => {
-    if (response.ok) return;
+    if (response.status !== 401) return;
     localStorage.removeItem(KEY);
     render(false);
-  });
+  }, () => {});
+
+// Back can restore a page from memory exactly as it was left. If something was saved in this tab
+// since, that page is out of date: reload it, unless it is a form still holding unsaved text.
+// Otherwise only the login may have changed since the writer left it.
+const openedAt = Date.now();
+addEventListener('pageshow', (event) => {
+  if (!event.persisted) return;
+  const unsaved = typeof hasUnsaved === 'function' && hasUnsaved();
+  if (!unsaved && Number(sessionStorage.getItem('recipes:saved')) > openedAt) return location.reload();
+  if (Boolean(authToken()) !== document.body.classList.contains('logged-in')) render(Boolean(authToken()));
+});

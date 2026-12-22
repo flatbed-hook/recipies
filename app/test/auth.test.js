@@ -33,6 +33,25 @@ it('POST /api/login rejects a prefix of the real password, an empty one, and no 
   expect((await post({})).status).toBe(401);
 });
 
+it('POST /api/login forgives spaces and line breaks around the password, but not inside it', async () => {
+  for (const password of ['correct horse battery staple ', ' correct horse battery staple', 'correct horse battery staple\r\n'])
+    expect((await post({ password })).status).toBe(200);
+  expect((await post({ password: 'correct  horse battery staple' })).status).toBe(401);
+});
+
+it('POST /api/login accepts a password that really has spaces at the ends, typed exactly', async () => {
+  const at = (EDIT_PASSWORD, password) =>
+    login({ request: new Request('http://test/api/login', { method: 'POST', body: JSON.stringify({ password }) }), env: { ...env, EDIT_PASSWORD } });
+
+  expect((await at(' spaced out ', ' spaced out ')).status).toBe(200);
+  // A secret of nothing but spaces must not turn into "an empty password logs you in".
+  expect((await at('  ', '')).status).toBe(503);
+});
+
+it('POST /api/login answers a malformed body with 401, not a crash', async () => {
+  for (const body of [null, [], 'text', { password: null }, { password: {} }]) expect((await post(body)).status).toBe(401);
+});
+
 // A leaked token must not crack back to the shared password, so it is stretched, not just hashed.
 it('the token is not a bare hash of the password', async () => {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('correct horse battery staple'));
@@ -41,10 +60,16 @@ it('the token is not a bare hash of the password', async () => {
   expect(await tokenFor('correct horse battery staple')).not.toBe(bareHash);
 });
 
-it('POST /api/login rejects everything when the secret is not configured', async () => {
+// 503, not 401: with no password set, no password is wrong, and saying so hides the real cause.
+it('POST /api/login lets nobody in when the secret is not configured, and does not call the password wrong', async () => {
   const request = new Request('http://test/api/login', { method: 'POST', body: JSON.stringify({ password: '' }) });
 
-  expect((await login({ request, env: { ...env, EDIT_PASSWORD: undefined } })).status).toBe(401);
+  const response = await login({ request, env: { ...env, EDIT_PASSWORD: undefined } });
+
+  expect(response.status).toBe(503);
+  const body = await response.json();
+  expect(body).not.toHaveProperty('token');
+  expect(body.error).not.toMatch(/wrong/i);
 });
 
 it('a protected endpoint accepts a valid token', async () => {
@@ -71,7 +96,8 @@ it('a protected endpoint stays shut when the secret is not configured', async ()
   const token = await tokenFor('correct horse battery staple');
   const request = new Request('http://test/api/session', { headers: { Authorization: `Bearer ${token}` } });
 
-  expect((await session({ request, env: { ...env, EDIT_PASSWORD: undefined } })).status).toBe(401);
+  // Shut, but not 401: the browser forgets its token on a 401, and this one may be perfectly good.
+  expect((await session({ request, env: { ...env, EDIT_PASSWORD: undefined } })).status).toBe(503);
 });
 
 it('a protected endpoint rejects the password itself as a token', async () => {
