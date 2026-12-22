@@ -1,5 +1,8 @@
 /* Fonts load from <link> tags in each page, in parallel with this file rather than after it. */
 
+/* hidden always hides, even where a rule below sets display (the closed login box is a flex form). */
+[hidden] { display: none !important; }
+
 :root {
   --dp-color-ground: #eee6d6;
   --dp-color-surface: #f5eddf;
@@ -54,7 +57,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .site-header a { color: var(--dp-color-ink); text-decoration: none; font-weight: 600; }
 .site-header a:hover { color: var(--dp-color-primary); text-decoration: underline; }
-.site-header a, .site-header button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; }
+.site-header a, .site-header button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; white-space: nowrap; }
 .site-header .home { margin-right: auto; font-family: var(--dp-typography-display); font-size: 1.2rem; }
 /* "+ Add recipe" is the one filled control; Edit, Log in and Log out are outlined. */
 .site-header .add, .site-header .outline, .site-header .auth button { padding: 0 1rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
