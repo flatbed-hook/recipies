@@ -92,7 +92,7 @@ Where a site publishes no machine-readable recipe markup — Instagram, bare Pin
 37. As a writer, I want to log out, so that I can hand my phone to someone without giving them edit rights.
 38. As the owner, I want visitors who are not logged in to see no edit controls at all, so that the public view stays clean.
 39. As the owner, I want write attempts without a valid token rejected by the server, so that hiding the buttons is not the only thing protecting my data.
-40. As the owner, I want to change the shared password without redeploying the front end, so that rotating it is cheap.
+40. As the owner, I want to change the shared password without code changes (a secret update and a rebuild), so that rotating it is cheap.
 
 ### Operations and migration
 
@@ -233,7 +233,8 @@ Three things are normalised on the way in, because every site does them differen
 ### Authentication
 
 - **A single shared password**, stored as a Cloudflare secret and compared inside the Function. Changing
-  it does not require a front-end redeploy.
+  it needs a rebuild, because Pages gives a secret only to deployments built after it is set (see
+  `app/functions/api/login.js`).
 - **The comparison is length-independent**, to avoid leaking information through timing.
 - The client holds an opaque token in `localStorage` and sends it in an `Authorization` header.
 - **A header, not a cookie**, because a cookie between the site's origin and the API would be

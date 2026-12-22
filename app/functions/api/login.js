@@ -52,7 +52,7 @@ export const onRequestPost = async ({ request, env }) => {
 // 401 (or 503, above) to return instead. Write endpoints call this first; hiding buttons is only convenience.
 export const requireAuth = async ({ request, env }) => {
   const token = (request.headers.get('Authorization') || '').match(/^Bearer (\S+)$/)?.[1];
-  if (!env.EDIT_PASSWORD) return notConfigured();
+  if (!env.EDIT_PASSWORD?.trim()) return notConfigured();
   if (!token || !(await matches(token, await tokenFor(env.EDIT_PASSWORD))))
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   return null;
