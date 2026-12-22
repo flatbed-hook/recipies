@@ -1,7 +1,6 @@
 // One-off migration: recipes/*.html -> seed.sql. Run once, then discard.
 //   npm run migrate      regenerate seed.sql
 //   npm run db:init      load schema + seed into LOCAL D1
-//   npm run db:init:remote   load schema + seed into REMOTE D1 (owner runs this once)
 // The 16 files share one rigid template (verified: no entities, no images, no nested markup),
 // so regex per section is enough. Not application code, not maintained.
 import { readFileSync, readdirSync } from 'node:fs';

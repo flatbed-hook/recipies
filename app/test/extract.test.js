@@ -422,3 +422,316 @@ it('refuses to be used as a proxy for non-public hosts, before and after a redir
   expect(redirected.status).toBe(502);
   expect((await redirected.json()).error).toBe((await direct.json()).error);
 });
+
+// ── Ticket 31: microdata, only when the page has no JSON-LD Recipe ───────────
+
+// Trimmed from smittenkitchen.com/2009/03/crispy-chewy-chocolate-chip-cookies, stray </p> included:
+// Jetpack's recipe card gives the directions a class but no itemprop.
+const jetpack = `<html><head><meta property="og:site_name" content="smitten kitchen"></head><body>
+<a href="https://smittenkitchen.com/" rel="home" itemprop="url"><span itemprop="name">smitten kitchen</span></a>
+<div class="hrecipe h-recipe jetpack-recipe" itemscope itemtype="https://schema.org/Recipe"><h3 class="p-name jetpack-recipe-title fn" itemprop="name">Crispy Chewy Chocolate Chip Cookies</h3><ul class="jetpack-recipe-meta"><li class="jetpack-recipe-servings p-yield yield" itemprop="recipeYield"><strong>Servings: </strong>32 cookies</li><li class="jetpack-recipe-time">
+  <time datetime="P0DT0H30M0S" itemprop="totalTime"><strong>Time:</strong> <span class="time">30 minutes</span></time>
+</li><li class="jetpack-recipe-print"><a href="#">Print</a></li></ul><div class="jetpack-recipe-content"></p>
+<p><div class="jetpack-recipe-ingredients"><ul><li class="jetpack-recipe-ingredient" itemprop="recipeIngredient">3/4 cup (6 ounces) unsalted butter, melted</li><li class="jetpack-recipe-ingredient" itemprop="recipeIngredient">1 cup packed
+  <a href="/sugar">brown sugar</a></li></ul></div></p>
+<p><div class="jetpack-recipe-directions e-instructions"><strong>Heat oven:</strong> To 375°F.</p>
+<p><strong>Make the dough:</strong> Whisk butter &#8212; and
+sugar.</p><script>var ad = 1;</script>
+<div>Bake for 9 minutes.</div></div></div></div><p>Do more: comments</p></body></html>`;
+
+it('reads a Jetpack microdata recipe card when the page has no JSON-LD', async () => {
+  expect(await extracted(null, jetpack)).toMatchObject({
+    title: 'Crispy Chewy Chocolate Chip Cookies',
+    servings: '32 cookies',
+    ingredients: ['3/4 cup (6 ounces) unsalted butter, melted', '1 cup packed brown sugar'],
+    steps: ['Heat oven: To 375°F.', 'Make the dough: Whisk butter — and sugar.', 'Bake for 9 minutes.'],
+    source: { url: SOURCE, name: 'smitten kitchen' },
+  });
+});
+
+it('reads plain schema.org microdata: attributes, nested steps, legacy ingredients, unclosed items', async () => {
+  const recipe = await extracted(
+    null,
+    `<div itemscope itemtype="http://schema.org/Recipe"><a itemprop="name" href="/teaser">Related recipe</a></div>
+     <div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Tabbouleh</h1>
+     <span itemprop="author" itemscope><span itemprop="name">Someone Else</span></span>
+     <img itemprop="image" src="/photo.jpg?w=1&amp;h=2"><meta itemprop="prepTime" content="PT20M"><meta itemprop="recipeYield">
+     <ul><li itemprop="ingredients">1 cup bulgur<li itemprop="ingredients">3 tbsp lemon juice</ul>
+     <ol itemprop="recipeInstructions"><li itemscope itemtype="http://schema.org/HowToStep"><span itemprop="text">Soak the bulgur.</span></li><li>Mix everything.</li></ol></div>`,
+  );
+
+  expect(recipe).toMatchObject({
+    title: 'Tabbouleh',
+    prepTime: '20 min',
+    servings: '',
+    image: 'https://www.example-kitchen.com/photo.jpg?w=1&h=2',
+    ingredients: ['1 cup bulgur', '3 tbsp lemon juice'],
+    steps: ['Soak the bulgur.', 'Mix everything.'],
+  });
+});
+
+it('never uses microdata when the page has a JSON-LD Recipe', async () => {
+  const recipe = await extracted(null, page(recipeLd()) + jetpack);
+
+  expect(recipe).toMatchObject({ title: 'Tabbouleh', ingredients: ['1 cup bulgur', '3 tbsp lemon juice'], servings: '' });
+});
+
+// ── Ticket 30: a pin's own images are not its source ─────────────────────────
+
+// Answers each URL from a map, and anything unlisted with a 404, so a wrong hop fails the test.
+const serveMap = (pages) => {
+  const stub = vi.fn(async (requested) => {
+    const { body = '', status = body ? 200 : 404 } = pages[requested] ?? {};
+    const response = new Response(body, { status, headers: { 'content-type': 'text/html' } });
+    Object.defineProperty(response, 'url', { value: String(requested) });
+    return response;
+  });
+  vi.stubGlobal('fetch', stub);
+  return stub;
+};
+
+// Trimmed from pinterest.com/pin/583849539205943286. The order of these keys changes between responses.
+const PIN_IMAGES = '"images_236x":{"width":236,"url":"https://i.pinimg.com/236x/94/ed/b1/94edb1.jpg"},"images_orig":{"url":"https:\\/\\/i.pinimg.com\\/originals\\/94\\/ed\\/b1\\/94edb1.jpg"}';
+
+it("skips Pinterest's own image URLs when they come before the source link", async () => {
+  const stub = serveMap({
+    [PIN_URL]: { body: `<html><body><script>{${PIN_IMAGES},"link":"${SOURCE}"}</script></body></html>` },
+    [SOURCE]: { body: page(recipeLd()) },
+  });
+
+  const recipe = await (await post({ url: PIN_URL })).json();
+
+  expect(recipe).toMatchObject({ title: 'Tabbouleh', source: { url: SOURCE } });
+  expect(stub.mock.calls.map(([requested]) => requested)).toEqual([PIN_URL, SOURCE]);
+});
+
+it('gives the paste-by-hand message for a pin with only image links, without fetching the image', async () => {
+  const stub = serveMap({ [PIN_URL]: { body: `<html><body><script>{${PIN_IMAGES}}</script></body></html>` } });
+
+  const response = await post({ url: PIN_URL });
+
+  expect(response.status).toBe(502);
+  expect((await response.json()).error).toMatch(/by hand/i);
+  expect(stub).toHaveBeenCalledTimes(1);
+});
+
+// ── Ticket 32: justtherecipe.com is only a wrapper round the real link ───────
+
+const wrap = (target) => `https://www.justtherecipe.com/?url=${encodeURIComponent(target)}`;
+
+it('unwraps a justtherecipe.com link, pasted or behind a pin, and records the real source', async () => {
+  const stub = serveMap({
+    [SOURCE]: { body: page(recipeLd()) },
+    [PIN_URL]: { body: pinPage(wrap(SOURCE)) },
+  });
+
+  for (const url of [wrap(SOURCE), PIN_URL])
+    expect(await (await post({ url })).json()).toMatchObject({ title: 'Tabbouleh', source: { url: SOURCE } });
+  expect(stub.mock.calls.map(([requested]) => requested)).toEqual([SOURCE, PIN_URL, SOURCE]);
+});
+
+it('holds an unwrapped link to the same public-host rule, fetching nothing', async () => {
+  const stub = serve(page(recipeLd()));
+
+  for (const target of ['http://169.254.169.254/latest/meta-data/', 'http://localhost:8080/', 'file:///etc/passwd', 'nonsense'])
+    expect((await post({ url: wrap(target) })).status).toBe(502);
+  expect(stub).not.toHaveBeenCalled();
+});
+
+it('gives the paste-by-hand message for a justtherecipe.com link with nothing inside', async () => {
+  const shell = 'https://www.justtherecipe.com/';
+  serveMap({ [shell]: { body: '<html><head><title>Just the Recipe</title></head><body><script src="flutter_bootstrap.js"></script></body></html>' } });
+
+  const response = await post({ url: shell });
+
+  expect(response.status).toBe(422);
+  expect((await response.json()).error).toMatch(/by hand/i);
+});
+
+// ── Ticket 33: total time ────────────────────────────────────────────────────
+
+it('shows the total time when it is the only one, or when it is much longer than prep and cook', async () => {
+  const timesOf = async (times) => {
+    const { prepTime, cookTime } = await extracted(recipeLd(times));
+    return [prepTime, cookTime];
+  };
+
+  // jewishfoodsociety.org's challah, then kingarthurbaking.com's no-knead loaf.
+  expect(await timesOf({ prepTime: '', cookTime: '', totalTime: 'PT3H' })).toEqual(['', '3 hr total']);
+  expect(await timesOf({ prepTime: 'PT5M', cookTime: 'PT40M', totalTime: 'PT5H35M' })).toEqual(['5 min', '40 min (5 hr 35 min total)']);
+  expect(await timesOf({ prepTime: 'PT20M', totalTime: 'PT8H20M' })).toEqual(['20 min', '8 hr 20 min total']);
+  // smittenkitchen.com's lentils: prose is already a sentence, so it is left as written.
+  expect(await timesOf({ totalTime: '1 hour 45 minutes, mostly hands off' })).toEqual(['', '1 hour 45 minutes, mostly hands off']);
+  // An ordinary recipe gains nothing, and neither does one whose times cannot be compared.
+  expect(await timesOf({ prepTime: 'PT60M', cookTime: 'PT45M', totalTime: 'PT1H45M' })).toEqual(['60 min', '45 min']);
+  expect(await timesOf({ prepTime: 'PT10M', cookTime: 'PT20M', totalTime: 'PT1H29M' })).toEqual(['10 min', '20 min']);
+  expect(await timesOf({ prepTime: 'PT10M', cookTime: 'about an hour', totalTime: 'PT5H' })).toEqual(['10 min', 'about an hour']);
+  expect(await timesOf({ prepTime: 'PT0S', cookTime: 'PT0S', totalTime: 'PT0S' })).toEqual(['', '']);
+});
+
+// ── Ticket 34: yields given twice ────────────────────────────────────────────
+
+it('prefers the yield that says what it counts, and keeps a bare number when that is all there is', async () => {
+  const servingsOf = async (recipeYield) => (await extracted(recipeLd({ recipeYield }))).servings;
+
+  expect(await servingsOf(['4', '4 loaves'])).toBe('4 loaves'); // jamiegeller.com, and WP Recipe Maker generally
+  expect(await servingsOf(['6'])).toBe('6');
+  expect(await servingsOf(6)).toBe('6');
+  expect(await servingsOf('4 servings')).toBe('4 servings');
+  expect(await servingsOf(['4', '4-6'])).toBe('4');
+  expect(await servingsOf(undefined)).toBe('');
+});
+
+// ── Ticket 35: a site that refuses us is not a bad link ──────────────────────
+
+it('says the site refused, rather than blaming the link, and stores nothing', async () => {
+  const before = await listSlugs();
+
+  for (const status of [401, 403, 429, 503]) {
+    const refused = await failure('<html><head><title>Just a moment...</title></head></html>', { status });
+    expect(refused.status).toBe(502);
+    expect(refused.error).toMatch(/would not let us.*by hand/i);
+    expect(refused.error).not.toMatch(/check the link/i);
+  }
+  for (const status of [404, 410, 500]) expect((await failure('Not found', { status })).error).toMatch(/check the link/i);
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network'); }));
+  expect((await (await post({ url: SOURCE })).json()).error).toMatch(/check the link/i);
+
+  expect(await listSlugs()).toEqual(before);
+});
+
+it('says the same when the site behind a pin refuses, but reveals nothing about a private host', async () => {
+  serveMap({ [PIN_URL]: { body: pinPage(SOURCE) }, [SOURCE]: { body: 'Forbidden', status: 403 } });
+  expect((await (await post({ url: PIN_URL })).json()).error).toMatch(/would not let us/i);
+
+  landsOn('http://192.168.1.1/admin', 'Forbidden', { status: 403 });
+  expect((await (await post({ url: 'https://bit.ly/short' })).json()).error).toMatch(/check the link/i);
+});
+
+// ── Ticket 36: Pinterest's country subdomains ────────────────────────────────
+
+it('resolves a pin on a country subdomain, and never takes one for the recipe', async () => {
+  const pin = 'https://au.pinterest.com/pin/583849539205943286/';
+  serveMap({
+    [pin]: { body: `<html><body><script>{"url":"https://in.pinterest.com/someone","link":"${SOURCE}"}</script></body></html>` },
+    [SOURCE]: { body: page(recipeLd()) },
+  });
+
+  expect(await (await post({ url: pin })).json()).toMatchObject({ title: 'Tabbouleh', source: { url: SOURCE } });
+});
+
+// ── Ticket 37: a photo for recipes whose markup has none ─────────────────────
+
+it("falls back to the page's og:image, and only when the recipe has no image of its own", async () => {
+  // Trimmed from smittenkitchen.com, entity-escaped ampersands included.
+  const og = '<meta property="og:image" content="https://i0.wp.com/cookies.jpg?fit=1200%2C800&#038;quality=89" />';
+  const imageOf = async (html) => (await extracted(null, html.replace('</head>', `${og}</head>`))).image;
+
+  expect(await imageOf(jetpack)).toBe('https://i0.wp.com/cookies.jpg?fit=1200%2C800&quality=89');
+  expect(await imageOf(page(recipeLd({ image: 'https://example.com/photo.jpg' })))).toBe('https://example.com/photo.jpg');
+});
+
+// ── Ticket 38: review follow-ups ─────────────────────────────────────────────
+
+it("keeps an og:image URL whole when it contains an apostrophe, and prefers it to a data: image", async () => {
+  const og = `<meta property="og:image" content="https://example.com/chef's-special.jpg">`;
+  const imageOf = async (html) => (await extracted(null, html.replace('</head>', `${og}</head>`))).image;
+
+  expect(await imageOf(page(recipeLd()))).toBe("https://example.com/chef's-special.jpg");
+  expect(await imageOf(page(recipeLd({ image: 'data:image/gif;base64,R0lGODlh' })))).toBe("https://example.com/chef's-special.jpg");
+  expect(await imageOf(jetpack.replace('<h3', '<img itemprop="image" src="data:image/gif;base64,R0lGODlh"><h3'))).toBe("https://example.com/chef's-special.jpg");
+});
+
+it('reads a duration with zero years, months and fractional seconds, and never shows an unreadable one raw', async () => {
+  const timesOf = async (times) => {
+    const { prepTime, cookTime } = await extracted(recipeLd(times));
+    return [prepTime, cookTime];
+  };
+
+  expect(await timesOf({ prepTime: 'P0Y0M0DT3H0M0.000S' })).toEqual(['3 hr', '']);
+  expect(await timesOf({ totalTime: 'P0Y0M0DT3H0M0.000S' })).toEqual(['', '3 hr total']);
+  for (const unreadable of ['P1Y', 'PT1.5H', 'P2M']) expect(await timesOf({ totalTime: unreadable })).toEqual(['', '']);
+});
+
+it('pins the one-hour threshold for showing the total from both sides', async () => {
+  const cookOf = async (totalTime) => (await extracted(recipeLd({ prepTime: 'PT10M', cookTime: 'PT20M', totalTime }))).cookTime;
+
+  expect(await cookOf('PT1H29M')).toBe('20 min');
+  expect(await cookOf('PT1H30M')).toBe('20 min (1 hr 30 min total)');
+});
+
+it('keeps words apart across <br> and adjacent tags in microdata', async () => {
+  const html = jetpack.replace('1 cup packed', '<span>1</span><span>cup</span> packed<br>firmly,');
+
+  expect((await extracted(null, html)).ingredients[1]).toBe('1 cup packed firmly, brown sugar');
+});
+
+it('treats look-alike Pinterest hosts as ordinary pages, and real country domains as pins', async () => {
+  const decoy = 'https://www.example-kitchen.com/decoy';
+  for (const host of ['notpinterest.com', 'pinterest.com.example.net', 'pinimg.com.example.net', 'pin.it.example.net']) {
+    const url = `https://${host}/pin/1/`;
+    serveMap({ [url]: { body: page(recipeLd()) + pinPage(decoy) } });
+    expect(await (await post({ url })).json()).toMatchObject({ title: 'Tabbouleh', source: { url } });
+  }
+  for (const host of ['www.pinterest.co.uk', 'pinterest.com.au', 'fr.pinterest.com', 'pin.it']) {
+    const url = `https://${host}/pin/1/`;
+    serveMap({ [url]: { body: pinPage(SOURCE) }, [SOURCE]: { body: page(recipeLd()) } });
+    expect(await (await post({ url })).json()).toMatchObject({ source: { url: SOURCE } });
+  }
+});
+
+it('ignores microdata outside a schema.org Recipe scope', async () => {
+  const { status } = await failure('<div itemscope itemtype="https://schema.org/Article"><li itemprop="recipeIngredient">1 cup bulgur</li></div>');
+  expect(status).toBe(422);
+});
+
+// ── Ticket 38 review: where the microdata parse starts and stops ─────────────
+
+it('reads a Recipe scope whose itemtype is on www.schema.org', async () => {
+  const recipe = await extracted(null, jetpack.replace('https://schema.org/Recipe', 'https://www.schema.org/Recipe'));
+  expect(recipe.title).toBe('Crispy Chewy Chocolate Chip Cookies');
+});
+
+it('is not stopped by a void element carrying a Recipe itemtype', async () => {
+  const recipe = await extracted(null, jetpack.replace('<body>', '<body><link itemscope itemtype="https://schema.org/Recipe" href="/x">'));
+  expect(recipe.title).toBe('Crispy Chewy Chocolate Chip Cookies');
+});
+
+it('is not misled by a Recipe itemtype quoted in a script or a comment ahead of the real one', async () => {
+  for (const decoy of [
+    `<script>var card = '<div itemscope itemtype="https://schema.org/Recipe"><h3 itemprop="name">Decoy</h3><li itemprop="recipeIngredient">{{ingredient}}</li></div>';</script>`,
+    `<style>/* <div itemscope itemtype="https://schema.org/Recipe"><li itemprop="recipeIngredient">{{ingredient}}</li></div> */</style>`,
+    '<!-- <div itemscope itemtype="https://schema.org/Recipe"><h3 itemprop="name">Decoy</h3><li itemprop="recipeIngredient">{{ingredient}}</li></div> -->',
+  ])
+    expect((await extracted(null, jetpack.replace('<body>', `<body>${decoy}`))).title).toBe('Crispy Chewy Chocolate Chip Cookies');
+});
+
+// The next two guard CPU time, not output: the result is the same either way, so they count what
+// reaches the parser. 10 ms of CPU is the free plan's whole budget per request.
+const parserInput = () => {
+  const fed = { calls: 0, bytes: 0 };
+  const transform = HTMLRewriter.prototype.transform;
+  vi.spyOn(HTMLRewriter.prototype, 'transform').mockImplementation(function (response) {
+    fed.calls++;
+    const counter = new TransformStream({ transform: (chunk, controller) => ((fed.bytes += chunk.byteLength), controller.enqueue(chunk)) });
+    return transform.call(this, new Response(response.body.pipeThrough(counter)));
+  });
+  return fed;
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+it('does not run the microdata parser on a page with no Recipe scope', async () => {
+  const fed = parserInput();
+  await failure(`<html><body>${'<p>A long life story.</p>'.repeat(5000)}</body></html>`);
+  expect(fed.calls).toBe(0);
+});
+
+it('stops feeding the parser once a usable Recipe scope has closed', async () => {
+  const fed = parserInput();
+  const comments = '<li class="comment"><p>Made these twice, so good!</p></li>'.repeat(20000); // About 1 MB.
+  const html = jetpack.replace('<p>Do more: comments</p>', `<ol class="comments">${comments}</ol>`);
+
+  expect((await extracted(null, html)).title).toBe('Crispy Chewy Chocolate Chip Cookies');
+  expect(fed.bytes).toBeLessThan(200 * 1024);
+});

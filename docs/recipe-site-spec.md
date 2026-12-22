@@ -92,7 +92,7 @@ Where a site publishes no machine-readable recipe markup — Instagram, bare Pin
 37. As a writer, I want to log out, so that I can hand my phone to someone without giving them edit rights.
 38. As the owner, I want visitors who are not logged in to see no edit controls at all, so that the public view stays clean.
 39. As the owner, I want write attempts without a valid token rejected by the server, so that hiding the buttons is not the only thing protecting my data.
-40. As the owner, I want to change the shared password without redeploying the front end, so that rotating it is cheap.
+40. As the owner, I want to change the shared password without code changes (a secret update and a rebuild), so that rotating it is cheap.
 
 ### Operations and migration
 
@@ -200,10 +200,15 @@ Three things are normalised on the way in, because every site does them differen
 - **JSON-LD is the primary path.** Coverage is real: Web Data Commons' October 2024 crawl found
   `schema.org/Recipe` on 37,304 hosts, and Google's structured-data requirements push recipe sites to
   publish it.
-- **Microdata is a secondary path** only if JSON-LD is absent, and only if it proves necessary in
-  practice. It is not built speculatively.
+- **Microdata is a secondary path**, read only when a page has no JSON-LD Recipe. Ticket 31 showed it
+  necessary: Smitten Kitchen and other blogs on Jetpack's recipe card publish nothing else. It is read
+  with the runtime's own `HTMLRewriter`. A post with no markup at all still fails.
 - **No LLM, no API key, no per-recipe cost.** A page without machine-readable markup fails with a clear
   message and the user pastes the recipe in manually. This is a deliberate accepted limitation.
+- **A site that refuses the fetch is named as such** (401, 403, 429 or 503). The writer is told the site
+  would not let us in and to paste the recipe by hand, not to check a link that is correct. This
+  replaces the earlier rule that every failure looks the same (ticket 35). There are no retries and no
+  attempt to get round the refusal.
 - **Extraction runs server-side** in a Pages Function, because a browser cannot fetch arbitrary
   third-party origins under CORS. Requests send a normal browser User-Agent, since some sites reject
   default agents.
@@ -228,7 +233,8 @@ Three things are normalised on the way in, because every site does them differen
 ### Authentication
 
 - **A single shared password**, stored as a Cloudflare secret and compared inside the Function. Changing
-  it does not require a front-end redeploy.
+  it needs a rebuild, because Pages gives a secret only to deployments built after it is set (see
+  `app/functions/api/login.js`).
 - **The comparison is length-independent**, to avoid leaking information through timing.
 - The client holds an opaque token in `localStorage` and sends it in an `Authorization` header.
 - **A header, not a cookie**, because a cookie between the site's origin and the API would be

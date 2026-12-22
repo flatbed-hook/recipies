@@ -46,6 +46,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   border-bottom: var(--dp-border-hairline) solid var(--dp-color-surface-muted);
   border-radius: 0 0 46px 18px / 0 0 22px 12px;
   font-size: var(--dp-typography-control);
+  display: flow-root; /* Contain the floated login box. When it wraps on a phone, <main> covers whatever sticks out. */
 }
 .site-header a { color: var(--dp-color-ink); text-decoration: none; font-weight: 600; }
 .site-header a:hover { color: var(--dp-color-primary); text-decoration: underline; }
@@ -211,6 +212,8 @@ input, textarea { font: inherit; color: var(--dp-color-ink); background: var(--d
 .site-header .auth input { padding: 0.25rem 0.6rem; }
 .site-header .auth button { padding: 0.25rem 0.9rem; border: var(--dp-border-hairline) solid var(--dp-color-ink-muted); border-radius: var(--dp-radius-control); background: transparent; color: var(--dp-color-ink); }
 .site-header .auth button:hover { background: var(--dp-color-surface-muted); }
+.site-header .auth-error { clear: both; max-width: none; margin: 0; padding-top: 0.5rem; color: #8a2a1c; font-weight: 600; }
+.site-header .auth-error:empty { display: none; }
 body:not(.logged-in) [data-requires-auth] { display: none !important; }
 body.logged-in [data-requires-noauth] { display: none !important; }
 
