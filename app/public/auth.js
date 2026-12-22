@@ -74,7 +74,8 @@ notice.role = 'alert';
 // Render from the stored token at once, so a returning writer sees no login-form flash, then let
 // the server confirm it — the password may have been rotated since. Downgrade only on its 401: a server
 // error or a lost connection says nothing about the token.
-render(Boolean(authToken()));
+// A page with a kept draft (new.html) stays visible, with the login box open, so the text can be saved.
+render(Boolean(authToken()), Boolean(authToken()) || (typeof hasDraft === 'function' && hasDraft()));
 if (authToken())
   fetch('/api/session', { headers: { Authorization: `Bearer ${authToken()}` } }).then((response) => {
     if (response.status !== 401) return;
