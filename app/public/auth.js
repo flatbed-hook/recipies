@@ -90,5 +90,6 @@ addEventListener('pageshow', (event) => {
   if (!event.persisted) return;
   const unsaved = typeof hasUnsaved === 'function' && hasUnsaved();
   if (!unsaved && Number(sessionStorage.getItem('recipes:saved')) > openedAt) return location.reload();
-  if (Boolean(authToken()) !== document.body.classList.contains('logged-in')) render(Boolean(authToken()));
+  // A form holding unsaved text stays on screen, with the login box open above it.
+  if (Boolean(authToken()) !== document.body.classList.contains('logged-in')) render(Boolean(authToken()), Boolean(authToken()) || unsaved);
 });

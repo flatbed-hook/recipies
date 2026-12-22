@@ -37,7 +37,8 @@ export const onRequestPut = async (context) => {
   const exists = await context.env.DB.prepare('SELECT 1 FROM recipes WHERE slug = ?').bind(recipe.slug).first();
   return exists
     ? Response.json(
-        { error: 'Someone else saved this recipe after you opened it, so your change is not saved. What you typed is still here: copy your change into the latest version.' },
+        // True whoever saved: it may have been this same writer, in another tab or an earlier visit.
+        { error: 'This recipe was saved again after you opened it, by someone else or by you in another tab, so your change is not saved. What you typed is still here: copy your change into the latest version.' },
         { status: 409 },
       )
     : notFound();
