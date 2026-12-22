@@ -24,7 +24,8 @@
   <p class="form-ok" id="fetched" role="status"></p>
   <label>Title <input name="title" required autofocus></label>
   <label>Description <textarea name="description" rows="2"></textarea></label>
-  <label>Tags <small>comma separated</small> <input name="tags" placeholder="Salads, Make-ahead"></label>
+  <label>Tags <small>comma separated, or tap one below</small> <input name="tags" placeholder="Salads, Make-ahead"></label>
+  <div class="tag-picks" id="tag-picks" role="group" aria-label="Existing tags"></div>
   <label>Servings <input name="servings"></label>
   <label>Prep time <input name="prepTime" placeholder="20 min"></label>
   <label>Cook time <input name="cookTime" placeholder="1 hr"></label>
@@ -108,6 +109,7 @@ const fill = (recipe = {}) => {
   loadedAt = recipe.updatedAt || '';
   for (const field of form.elements) if (field.name && field.name in recipe) field.value = recipe[field.name];
   form.tags.value = (recipe.tags || []).join(', ');
+  markPicks();
   form.sourceUrl.value = (recipe.source || {}).url || '';
   form.sourceName.value = (recipe.source || {}).name || '';
   for (const listId of ['ingredients', 'steps']) {
@@ -118,11 +120,35 @@ const fill = (recipe = {}) => {
   form.querySelectorAll('.row-input').forEach(grow);
 };
 
+// "Salads" and "salads" are one tag: the first spelling typed is kept.
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const unique = (tags) => tags.filter((tag, i) => tags.findIndex((other) => same(other, tag)) === i);
+const typedTags = (text = form.tags.value) => text.split(',').map((tag) => tag.trim()).filter(Boolean);
+
+// Tags already in use, as buttons, so a writer picks "Salads" instead of typing a new near-copy.
+const picks = document.getElementById('tag-picks');
+const markPicks = () => {
+  for (const button of picks.children) button.ariaPressed = typedTags().some((tag) => same(tag, button.textContent));
+};
+fetch('/api/recipes').then((response) => response.json()).then((recipes) => {
+  picks.replaceChildren(...unique(recipes.flatMap((recipe) => recipe.tags || [])).sort((a, b) => a.localeCompare(b)).map((tag) => el('button', {
+    type: 'button',
+    textContent: tag,
+    onclick: () => {
+      const tags = typedTags();
+      form.tags.value = (tags.some((t) => same(t, tag)) ? tags.filter((t) => !same(t, tag)) : [...tags, tag]).join(', ');
+      markPicks();
+    },
+  })));
+  markPicks();
+}, () => {}); // Without them the box still takes typed tags.
+form.tags.addEventListener('input', markPicks);
+
 const read = () => {
   const data = new FormData(form);
   return {
     ...Object.fromEntries(data),
-    tags: data.get('tags').split(',').map((tag) => tag.trim()).filter(Boolean),
+    tags: unique(typedTags(data.get('tags'))),
     ingredients: rows('ingredients'),
     steps: rows('steps'),
     source: { url: data.get('sourceUrl'), name: data.get('sourceName') },
